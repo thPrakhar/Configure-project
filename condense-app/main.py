@@ -23,11 +23,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 import uvicorn
 
-BOOTSTRAP = os.getenv("KAFKA_BOOTSTRAP", "20.219.168.118:9093")
+BOOTSTRAP = os.getenv("KAFKA_BOOTSTRAP") or os.getenv("KAFKA-BOOTSTRAP") or "20.219.168.118:9093"
 SECURITY_PROTOCOL = os.getenv("KAFKA_SECURITY_PROTOCOL", "SASL_PLAINTEXT")
 SASL_MECHANISM = os.getenv("KAFKA_SASL_MECHANISM", "SCRAM-SHA-512")
-USERNAME = os.getenv("KAFKA_USERNAME", "stack-overflowed")
-PASSWORD = os.getenv("KAFKA_PASSWORD", "")
+USERNAME = os.getenv("KAFKA_USERNAME") or os.getenv("KAFKA-USERNAME") or "stack-overflowed"
+PASSWORD = os.getenv("KAFKA_PASSWORD") or os.getenv("KAFKA-PASSWORD") or ""
 
 TOPIC_RAW = os.getenv("TOPIC_CAN_RAW", "stack-overflowed_can-raw")
 TOPIC_NORM = os.getenv("TOPIC_TELEMETRY_NORM", "stack-overflowed_telemetry-normalized")
@@ -157,6 +157,18 @@ def process_packet(raw: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _enqueue_sse(q: asyncio.Queue, payload: Dict[str, Any]):
+    if q.full():
+        try:
+            q.get_nowait()
+        except asyncio.QueueEmpty:
+            pass
+    try:
+        q.put_nowait(payload)
+    except asyncio.QueueFull:
+        pass
+
+
 def kafka_worker():
     if not PASSWORD:
         print("WARNING: KAFKA_PASSWORD not set; Kafka worker waiting for env var.")
@@ -205,7 +217,7 @@ def kafka_worker():
 
             if main_loop is not None:
                 for q in list(subscribers):
-                    main_loop.call_soon_threadsafe(q.put_nowait, enriched)
+                    main_loop.call_soon_threadsafe(_enqueue_sse, q, enriched)
     finally:
         consumer.close()
         producer.flush(5)
@@ -241,5 +253,5 @@ async def sse_stream():
 
 
 if __name__ == "__main__":
-    port = int(os.getenv("PORT", "8080"))
+    port = int(os.getenv("portNumber") or os.getenv("PORT") or "8080")
     uvicorn.run(app, host="0.0.0.0", port=port)
