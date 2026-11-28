@@ -4,6 +4,7 @@
  */
 
 import {
+    SENSOR_REGISTRY,
     normalizePayload,
     checkPhysicalPlausibility,
     computeSubsystemHealth
@@ -19,7 +20,7 @@ import {
     resetToModeStore,
     persistState
 } from './state.js';
-import { evaluateRcaRules, createManualSnapshotIncident, generateDiagnosticAdvice } from './rca.js';
+import { evaluateRcaRules, buildIncidentFromCondense, createManualSnapshotIncident, generateDiagnosticAdvice } from './rca.js';
 import { renderAllViews } from './ui.js';
 
 let tickerId = null;
@@ -246,16 +247,36 @@ function seedThermostatFailureBuffer() {
 }
 
 function evaluateAndRender() {
+    const isCondense = store.streamSource === 'CONDENSE_SSE';
     const plausibility = checkPhysicalPlausibility(store.rollingHistory, store.latestMetrics);
-    const rcaResult = evaluateRcaRules(
-        store.latestMetrics,
-        store.rollingHistory,
-        plausibility,
-        store.activeIncident
-    );
 
-    if (rcaResult.incident && rcaResult.incident !== store.activeIncident) {
-        setActiveIncident(rcaResult.incident);
+    let rcaResult;
+    if (isCondense && store._condenseStage2) {
+        // Condense Stage 2 & Stage 3 are the single source of truth in CONDENSE_SSE mode
+        const sf = Boolean(store._condenseStage2.sensorFault);
+        rcaResult = {
+            sensorFault: sf,
+            suppressShutdown: sf,
+            features: store._condenseStage2.features || {},
+            incident: store.activeIncident
+        };
+        if (sf) {
+            plausibility.isSensorFault = true;
+            plausibility.status = 'SENSOR_FAULT';
+            plausibility.badgeText = 'SENSORS GLITCH • REPAIR HARNESS';
+            plausibility.resultBadge = 'WIRING / HARNESS SHORT (CONDENSE STAGE 2)';
+            plausibility.resultDesc = 'Condense Stage 2 plausibility gate suppressed false engine shutdown.';
+        }
+    } else {
+        rcaResult = evaluateRcaRules(
+            store.latestMetrics,
+            store.rollingHistory,
+            plausibility,
+            store.activeIncident
+        );
+        if (rcaResult.incident && rcaResult.incident !== store.activeIncident) {
+            setActiveIncident(rcaResult.incident);
+        }
     }
 
     const health = computeSubsystemHealth(store.latestMetrics, rcaResult);
@@ -378,7 +399,9 @@ function connectCondenseSse(url) {
                 }
 
                 if (eventType === 'incident') {
-                    // Incident arrives from Stage 3; next evaluateAndRender keeps UI synced
+                    const inc = buildIncidentFromCondense(payload, store.rollingHistory);
+                    setActiveIncident(inc);
+                    evaluateAndRender();
                     return;
                 }
 
@@ -394,7 +417,34 @@ function connectCondenseSse(url) {
                     store.activeVehicle.engine = String(payload.engine || raw.engine);
                     store.activeVehicle.engineShort = String(payload.engine || raw.engine);
                 }
-                const normalized = normalizePayload(raw);
+
+                // Use Condense Stage 2 normalized metrics & plausibility directly when present
+                store._condenseStage2 = {
+                    sensorFault: Boolean(payload.sensorFault),
+                    features: payload.features || {}
+                };
+
+                let normalized;
+                if (payload.metrics && typeof payload.metrics === 'object' && Object.keys(payload.metrics).length > 0) {
+                    const enrichedMetrics = {};
+                    for (const [k, m] of Object.entries(payload.metrics)) {
+                        const spec = SENSOR_REGISTRY[k] || {};
+                        enrichedMetrics[k] = {
+                            ...m,
+                            label: m.label || spec.label || k,
+                            nominal: m.nominal || spec.nominal,
+                            baseline: spec.baseline
+                        };
+                    }
+                    normalized = {
+                        timestamp: payload.timestamp || Date.now(),
+                        values: payload.values || {},
+                        metrics: enrichedMetrics
+                    };
+                } else {
+                    normalized = normalizePayload(raw);
+                }
+
                 pushTelemetryFrame(normalized, mode, raw);
                 evaluateAndRender();
             } catch {
@@ -416,6 +466,10 @@ function triggerScenario(mode) {
     store.inspectedHistoryId = null;
     store._liveCopilotAdvice = null;
     if (store.streamSource === 'CONDENSE_SSE') {
+        if (mode === 'RANDOM_CAN' || mode === 'NORMAL') {
+            setActiveIncident(null);
+            store._condenseStage2 = null;
+        }
         const base = (store.condenseStreamUrl || 'http://127.0.0.1:8080/api/stream').replace(/\/api\/stream.*$/, '');
         fetch(`${base}/api/scenario`, {
             method: 'POST',
