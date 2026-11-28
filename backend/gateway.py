@@ -257,11 +257,19 @@ class GatewayHandler(BaseHTTPRequestHandler):
         return
 
 
+class QuietGatewayServer(ThreadingHTTPServer):
+    allow_reuse_address = True
+
+    def handle_error(self, request, client_address):
+        # Ignore benign browser pre-connect / SSE client disconnect errors on Windows
+        return
+
+
 def main():
     threading.Thread(target=kafka_consumer_loop, daemon=True).start()
     threading.Thread(target=scenario_injector_loop, daemon=True).start()
     port = int(os.getenv("GATEWAY_PORT", "8080"))
-    server = ThreadingHTTPServer(("127.0.0.1", port), GatewayHandler)
+    server = QuietGatewayServer(("127.0.0.1", port), GatewayHandler)
     print(f"[Gateway] UI + Condense SSE running at http://127.0.0.1:{port}/twin.html", flush=True)
     server.serve_forever()
 
