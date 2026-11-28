@@ -9,4 +9,4 @@ ENV PYTHONPATH=/tmp/kpng:/app/condense-app
 COPY condense-app/ /app/condense-app/
 
 EXPOSE 8081
-CMD ["sh", "-c", "python3 /app/condense-app/${APP_STAGE:-main}.py"]
+CMD ["python3", "/app/condense-app/run_stage.py"]
