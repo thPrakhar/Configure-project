@@ -1,25 +1,99 @@
-# PulseFleet Telematics Console
+# PulseFleet — Real-Time Vehicle Health & Predictive Maintenance Digital Twin
 
-Zero-build, modular single-vehicle telematics web application built with vanilla ES modules, Tailwind CSS (Play CDN), and Chart.js.
+**Configure 2026 Hackathon (Condense × Bosch MPS)**  
+Built by **Team Stack Overflowed** (`stack-overflowed`).
 
-## File Structure
+PulseFleet is a cloud-native, event-driven vehicle predictive maintenance platform running a **4-stage streaming pipeline on Condense** over Kafka (`SASL_PLAINTEXT` / `SCRAM-SHA-512`), paired with a live Digital Twin, deterministic FMEA diagnostics, RUL forecasting, and an optional Gemini AI repair copilot.
 
-- `frontend/twin.html` — Digital Twin & Live Telemetry (live subsystem health, plausibility verification, operating envelope, 60s rolling telemetry chart)
-- `frontend/diagnostics.html` — Diagnostic Studio & Root Cause Analysis (3-step causal failure timeline, ranked causes, interactive 60s blackbox replay scrubber, JSON snapshot export)
-- `frontend/js/state.js` — In-memory telematics store (`VIN-8820`) with a 60-slot rolling ring buffer and `sessionStorage` state sync across pages
-- `frontend/js/adapter.js` — Polymorphic CAN/OEM payload normalizer (`SENSOR_ALIASES`), subsystem classifier, baseline deviation calculator, and physical plausibility checker
-- `frontend/js/rca.js` — Deterministic 60s history traversal engine for failure sequence reconstruction and lifecycle projection
-- `frontend/js/charts.js` — Chart.js live telemetry stream and interactive blackbox replay scrubber
-- `frontend/js/ui.js` — Reactive DOM patching across all three screens
-- `frontend/js/mockStream.js` — 1Hz simulated CAN stream and floating scenario test dock
+---
 
-## Running Locally
+## Architecture
 
-Because the application uses native `<script type="module">`, serve the `frontend/` directory over HTTP rather than opening files directly via `file://`:
+```mermaid
+flowchart LR
+  subgraph Condense["Condense Cloud Pipeline (app.condense.io)"]
+    S1["Stage 1: can-raw-source<br/>(APP_STAGE=source)"]
+    S2["Stage 2: can-telemetry-refiner<br/>(APP_STAGE=refiner)"]
+    S3["Stage 3: fmea-incident-router<br/>(APP_STAGE=incidents)"]
+    S4["Stage 4: ai-repair-advisor<br/>(APP_STAGE=advisor)"]
 
-```bash
-cd pulsefleet/frontend
-python -m http.server 8080
+    S1 -- "stack-overflowed_can-raw" --> S2
+    S2 -- "stack-overflowed_telemetry-normalized" --> S3
+    S3 -- "stack-overflowed_incidents" --> S4
+  end
+
+  subgraph Bridge["Local / Edge Gateway (127.0.0.1:8080)"]
+    GW["backend/gateway.py<br/>Kafka → SSE Stream + /api/diagnose"]
+  end
+
+  subgraph UI["Web Dashboard (frontend/)"]
+    TWIN["twin.html<br/>Live Digital Twin"]
+    DIAG["diagnostics.html<br/>FMEA + AI Copilot"]
+    LIFE["lifecycle.html<br/>RUL & Prognostics"]
+  end
+
+  S2 -- "telemetry-normalized" --> GW
+  S3 -- "incidents" --> GW
+  S4 -- "prescriptions" --> GW
+  GW -- "SSE (/api/stream)" --> UI
+  GW <-- "Gemini REST API (optional)" --> GEM["Google Gemini<br/>(gemini-2.5-flash)"]
 ```
 
-Then open `http://localhost:8080/twin.html`.
+### Why Stage 1 & the SSE Gateway are structured this way
+- **Stage 1 (`can-raw-source`)** generates realistic J1939 CAN-bus hex frames (`0x18FEEF00`, `0x18FEEE00`, `0x0CF00400`, etc.) directly inside Condense so the streaming pipeline runs continuously without requiring physical vehicle hardware.
+- **`backend/gateway.py`** bridges Condense Kafka output topics (`telemetry-normalized`, `incidents`, `prescriptions`) to browser Server-Sent Events (`/api/stream`) because Condense Transform containers do not expose a public browser HTTPS/SSE endpoint.
+
+---
+
+## Condense 4-Stage Pipeline (`condense-app/`)
+
+All 4 stages share one container image ([`Dockerfile`](Dockerfile)) selected via `APP_STAGE` and launched in exec form via [`condense-app/run_stage.py`](condense-app/run_stage.py):
+
+| Stage | Condense Name | `APP_STAGE` | Input Topic | Output Topic |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | `can-raw-source` | `source` | *(synthetic J1939 CAN generator)* | `stack-overflowed_can-raw` |
+| 2 | `can-telemetry-refiner` | `refiner` | `stack-overflowed_can-raw` | `stack-overflowed_telemetry-normalized` |
+| 3 | `fmea-incident-router` | `incidents` | `stack-overflowed_telemetry-normalized` | `stack-overflowed_incidents` |
+| 4 | `ai-repair-advisor` | `advisor` | `stack-overflowed_incidents` | `stack-overflowed_prescriptions` |
+
+---
+
+## Quick Start (Dashboard + Live Condense Stream)
+
+### 1. Configure environment variables
+Copy `.env.example` to `.env` (never commit `.env`):
+
+```bash
+cp .env.example .env
+```
+
+Fill in your Condense Kafka credentials in `.env`:
+
+```env
+KAFKA_BOOTSTRAP=20.219.168.118:9093
+KAFKA_USERNAME=stack-overflowed
+KAFKA_PASSWORD=your_kafka_password
+KAFKA_TOPIC_PREFIX=stack-overflowed_
+# Optional: enables live Gemini AI repair plans on POST /api/diagnose
+GEMINI_API_KEY=your_gemini_api_key
+GEMINI_MODEL=gemini-2.5-flash
+```
+
+### 2. Install Python dependencies & start the Gateway
+```bash
+pip install kafka-python-ng python-dotenv
+python backend/gateway.py
+```
+
+### 3. Open the Dashboard
+- **Digital Twin:** `http://127.0.0.1:8080/twin.html`
+- **Diagnostics & Repair:** `http://127.0.0.1:8080/diagnostics.html`
+- **Lifecycle & Predictions:** `http://127.0.0.1:8080/lifecycle.html`
+
+> **Offline / Demo Mode:** The frontend also includes a deterministic browser-side simulator and FMEA engine, so all 3 pages work standalone even without an active Kafka connection.
+
+---
+
+## License & Disclosures
+- Licensed under the [MIT License](LICENSE).
+- See [DISCLOSURES.md](DISCLOSURES.md) for simulation, AI tooling, and third-party library disclosures.
