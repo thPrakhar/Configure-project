@@ -329,7 +329,32 @@ function connectCondenseSse(url) {
         };
         sseSource.onmessage = (evt) => {
             try {
-                const payload = JSON.parse(evt.data);
+                const msg = JSON.parse(evt.data);
+                const eventType = msg.eventType || 'telemetry';
+                const payload = msg.payload || msg;
+
+                if (eventType === 'prescription') {
+                    store._liveCopilotAdvice = {
+                        sourceMode: payload.sourceMode || 'LIVE_AI',
+                        sourceLabel: payload.sourceLabel || 'Condense Stage 4 AI Advisor',
+                        headline: payload.headline || 'Prescriptive Plan Received',
+                        confidenceLabel: payload.sourceMode === 'LIVE_AI' ? 'Condense Stage 4 LLM' : 'Condense Stage 4 FMEA',
+                        etaText: `Incident ${payload.incidentId || ''} processed by Condense Stage 4`,
+                        possibleReasons: payload.possibleReasons || [],
+                        immediateDriverAction: payload.immediateDriverAction || '',
+                        mechanicFixSteps: payload.mechanicFixSteps || [],
+                        partsAndTools: payload.partsAndTools || [],
+                        sanitizedPayload: payload
+                    };
+                    evaluateAndRender();
+                    return;
+                }
+
+                if (eventType === 'incident') {
+                    // Incident arrives from Stage 3; next evaluateAndRender keeps UI synced
+                    return;
+                }
+
                 const raw = payload.rawPacket || payload.values || payload;
                 const mode = payload.scenario || 'CONDENSE_LIVE';
                 if (payload.vin || raw.vin || raw.vehicleId) {
@@ -363,6 +388,17 @@ function triggerScenario(mode) {
     store.streamPaused = false;
     store.inspectedHistoryId = null;
     store._liveCopilotAdvice = null;
+    if (store.streamSource === 'CONDENSE_SSE') {
+        const base = (store.condenseStreamUrl || 'http://127.0.0.1:8080/api/stream').replace(/\/api\/stream.*$/, '');
+        fetch(`${base}/api/scenario`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mode })
+        }).catch(() => {});
+        setScenarioMode(mode, 0);
+        evaluateAndRender();
+        return;
+    }
     if (mode === 'RANDOM_CAN') {
         resetToModeStore('RANDOM_CAN');
         const raw = buildRandomCanPayload();

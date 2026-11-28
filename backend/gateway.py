@@ -1,0 +1,259 @@
+"""
+PulseFleet Local Frontend & Kafka-to-SSE Gateway
+Consumes Condense output topics (normalized telemetry, incidents, prescriptions)
+and streams them over SSE (/api/stream) to the browser UI, plus serves frontend/.
+"""
+
+import json
+import mimetypes
+import os
+import queue
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any, Dict
+
+from dotenv import load_dotenv
+from kafka import KafkaConsumer, KafkaProducer
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+FRONTEND_DIR = BASE_DIR / "frontend"
+load_dotenv(BASE_DIR / ".env")
+
+import sys
+sys.path.insert(0, str(BASE_DIR / "backend"))
+from producer import build_packet  # noqa: E402
+
+BOOTSTRAP = os.getenv("KAFKA_BOOTSTRAP", "20.219.168.118:9093")
+SECURITY_PROTOCOL = os.getenv("KAFKA_SECURITY_PROTOCOL", "SASL_PLAINTEXT")
+SASL_MECHANISM = os.getenv("KAFKA_SASL_MECHANISM", "SCRAM-SHA-512")
+USERNAME = os.getenv("KAFKA_USERNAME", "stack-overflowed")
+PASSWORD = os.getenv("KAFKA_PASSWORD", "")
+
+TOPIC_RAW = os.getenv("TOPIC_CAN_RAW", "stack-overflowed_can-raw")
+TOPIC_NORM = os.getenv("TOPIC_TELEMETRY_NORM", "stack-overflowed_telemetry-normalized")
+TOPIC_INCIDENTS = os.getenv("TOPIC_INCIDENTS", "stack-overflowed_incidents")
+TOPIC_PRESCRIPTIONS = os.getenv("TOPIC_PRESCRIPTIONS", "stack-overflowed_prescriptions")
+GROUP_ID = os.getenv("KAFKA_GATEWAY_GROUP", "stack-overflowed_ui-gateway")
+
+subscribers_lock = threading.Lock()
+subscribers: set[queue.Queue] = set()
+latest_state: Dict[str, Any] = {"telemetry": None, "incident": None, "prescription": None}
+stats = {"telemetry_rx": 0, "incidents_rx": 0, "prescriptions_rx": 0, "kafka_connected": False}
+
+scenario_lock = threading.Lock()
+active_scenario = {"mode": None, "step": 0}
+walk_state = {
+    "coolantTemp": 88.2,
+    "radiatorDelta": 14.4,
+    "oilPressure": 38.2,
+    "oilTemp": 94.5,
+    "batteryVoltage": 13.8,
+    "engineRpm": 1485,
+    "engineLoad": 72,
+    "speed": 62.0,
+    "boostPressure": 18.6,
+}
+
+
+def broadcast(event_type: str, payload: Dict[str, Any]):
+    msg = {"eventType": event_type, "payload": payload}
+    with subscribers_lock:
+        targets = list(subscribers)
+    for q in targets:
+        if q.full():
+            try:
+                q.get_nowait()
+            except queue.Empty:
+                pass
+        try:
+            q.put_nowait(msg)
+        except queue.Full:
+            pass
+
+
+def kafka_consumer_loop():
+    if not PASSWORD:
+        print("ERROR: KAFKA_PASSWORD not set in pulsefleet/.env", flush=True)
+        return
+
+    topics = [TOPIC_NORM, TOPIC_INCIDENTS, TOPIC_PRESCRIPTIONS]
+    while True:
+        try:
+            consumer = KafkaConsumer(
+                *topics,
+                bootstrap_servers=[BOOTSTRAP],
+                security_protocol=SECURITY_PROTOCOL,
+                sasl_mechanism=SASL_MECHANISM,
+                sasl_plain_username=USERNAME,
+                sasl_plain_password=PASSWORD,
+                group_id=GROUP_ID,
+                auto_offset_reset="latest",
+                value_deserializer=lambda v: json.loads(v.decode("utf-8")),
+            )
+            stats["kafka_connected"] = True
+            print(f"[Gateway] Subscribed to {', '.join(topics)}", flush=True)
+            for msg in consumer:
+                data = msg.value
+                if not isinstance(data, dict):
+                    continue
+                if msg.topic == TOPIC_NORM:
+                    stats["telemetry_rx"] += 1
+                    latest_state["telemetry"] = data
+                    broadcast("telemetry", data)
+                elif msg.topic == TOPIC_INCIDENTS:
+                    stats["incidents_rx"] += 1
+                    latest_state["incident"] = data
+                    broadcast("incident", data)
+                elif msg.topic == TOPIC_PRESCRIPTIONS:
+                    stats["prescriptions_rx"] += 1
+                    latest_state["prescription"] = data
+                    broadcast("prescription", data)
+        except Exception as exc:
+            stats["kafka_connected"] = False
+            print(f"[Gateway] Kafka consumer error (retrying in 3s): {exc}", flush=True)
+            time.sleep(3)
+
+
+def scenario_injector_loop():
+    if not PASSWORD:
+        return
+    producer = None
+    while True:
+        time.sleep(1.0)
+        with scenario_lock:
+            mode = active_scenario["mode"]
+            if not mode:
+                continue
+            active_scenario["step"] += 1
+            step = active_scenario["step"]
+        try:
+            if producer is None:
+                producer = KafkaProducer(
+                    bootstrap_servers=[BOOTSTRAP],
+                    security_protocol=SECURITY_PROTOCOL,
+                    sasl_mechanism=SASL_MECHANISM,
+                    sasl_plain_username=USERNAME,
+                    sasl_plain_password=PASSWORD,
+                    value_serializer=lambda v: json.dumps(v).encode("utf-8"),
+                )
+            pkt = build_packet(mode, step, walk_state)
+            producer.send(TOPIC_RAW, key=pkt["vin"].encode("utf-8"), value=pkt)
+            producer.flush(timeout=1.0)
+        except Exception as exc:
+            print(f"[Gateway] Scenario injector error: {exc}", flush=True)
+            producer = None
+
+
+class GatewayHandler(BaseHTTPRequestHandler):
+    def _cors(self):
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self._cors()
+        self.end_headers()
+
+    def do_POST(self):
+        if self.path == "/api/scenario":
+            length = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+            mode = body.get("mode")
+            with scenario_lock:
+                active_scenario["mode"] = mode if mode in ("RANDOM_CAN", "NORMAL", "THERMOSTAT_FAILURE", "SENSOR_SHORT") else None
+                active_scenario["step"] = 0
+            resp = json.dumps({"ok": True, "mode": active_scenario["mode"]}).encode("utf-8")
+            self.send_response(200)
+            self._cors()
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(resp)))
+            self.end_headers()
+            self.wfile.write(resp)
+            return
+        self.send_response(404)
+        self.end_headers()
+
+    def do_GET(self):
+        if self.path == "/health":
+            resp = json.dumps({"status": "ok", "service": "pulsefleet-gateway", **stats}).encode("utf-8")
+            self.send_response(200)
+            self._cors()
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(resp)))
+            self.end_headers()
+            self.wfile.write(resp)
+            return
+
+        if self.path == "/api/latest":
+            resp = json.dumps(latest_state).encode("utf-8")
+            self.send_response(200)
+            self._cors()
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(resp)))
+            self.end_headers()
+            self.wfile.write(resp)
+            return
+
+        if self.path == "/api/stream":
+            self.send_response(200)
+            self._cors()
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "keep-alive")
+            self.end_headers()
+
+            q: queue.Queue = queue.Queue(maxsize=100)
+            with subscribers_lock:
+                subscribers.add(q)
+            try:
+                if latest_state["telemetry"] is not None:
+                    self.wfile.write(f"data: {json.dumps({'eventType': 'telemetry', 'payload': latest_state['telemetry']})}\n\n".encode("utf-8"))
+                    self.wfile.flush()
+                while True:
+                    try:
+                        item = q.get(timeout=15)
+                        self.wfile.write(f"data: {json.dumps(item)}\n\n".encode("utf-8"))
+                        self.wfile.flush()
+                    except queue.Empty:
+                        self.wfile.write(b": keepalive\n\n")
+                        self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            finally:
+                with subscribers_lock:
+                    subscribers.discard(q)
+            return
+
+        # Serve frontend static files
+        rel = self.path.split("?")[0].lstrip("/") or "twin.html"
+        target = (FRONTEND_DIR / rel).resolve()
+        if not str(target).startswith(str(FRONTEND_DIR.resolve())) or not target.is_file():
+            self.send_response(404)
+            self.end_headers()
+            return
+        ctype, _ = mimetypes.guess_type(str(target))
+        data = target.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", ctype or "application/octet-stream")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, format, *args):
+        return
+
+
+def main():
+    threading.Thread(target=kafka_consumer_loop, daemon=True).start()
+    threading.Thread(target=scenario_injector_loop, daemon=True).start()
+    port = int(os.getenv("GATEWAY_PORT", "8080"))
+    server = ThreadingHTTPServer(("127.0.0.1", port), GatewayHandler)
+    print(f"[Gateway] UI + Condense SSE running at http://127.0.0.1:{port}/twin.html", flush=True)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
