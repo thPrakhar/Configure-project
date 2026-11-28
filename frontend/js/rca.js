@@ -167,13 +167,15 @@ const SENSOR_PLAYBOOKS = {
 
 function buildThermostatLifecycle(coolantTemp, oilTemp) {
     const safeDriveMinutes = Math.max(3, Math.round((115 - coolantTemp) / 1.0));
+    const thermoHours = Math.max(2, Math.round((115 - coolantTemp) * 1.5));
+    const thermoPct = Math.max(4, Math.min(25, Math.round((115 - coolantTemp) * 1.2)));
     const oilRulHours = Math.max(24, Math.round(140 - Math.max(0, oilTemp - 96) * 5.5));
 
     return {
         contextLabel: 'Active Trigger: INC-01',
         safeBanner: `~${safeDriveMinutes} Mins Safe Drive (Derate to 45 mph / 1,250 RPM)`,
         rulCards: {
-            thermostat: { hours: '14 hrs', pct: 12, tone: 'CRITICAL' },
+            thermostat: { hours: `${thermoHours} hrs`, pct: thermoPct, tone: 'CRITICAL' },
             waterpump: { hours: '1,420 hrs', pct: 71, tone: 'NOMINAL' },
             oil: { hours: `${oilRulHours} hrs`, pct: Math.min(60, Math.round((oilRulHours / 300) * 100)), tone: 'WARNING' }
         },
@@ -449,9 +451,21 @@ export function evaluateRcaRules(latestMetrics = {}, rollingHistory = [], plausi
         const steadyCruise = rpmVal >= 1000 && rpmVal <= 2200;
         if (coolantVal > 102 && radDeltaVal < 3.0 && steadyCruise) {
             const safeDriveMinutes = Math.max(3, Math.round((115 - coolantVal) / 1.0));
-            const tStep1 = formatUtcTime(nowMs - 62000);
-            const tStep2 = formatUtcTime(nowMs - 45000);
-            const tStep3 = formatUtcTime(nowMs - 18000);
+            const radDropFrame = rollingHistory.find((f) => typeof f.radiatorDelta === 'number' && f.radiatorDelta < 8.0) || rollingHistory[0];
+            const tempRiseFrame = rollingHistory.find((f) => typeof f.coolantTemp === 'number' && f.coolantTemp > 94.0) || rollingHistory[Math.floor(rollingHistory.length / 2)] || rollingHistory[0];
+            const oilSoakFrame = rollingHistory.find((f) => typeof f.oilTemp === 'number' && f.oilTemp > 98.0) || rollingHistory[rollingHistory.length - 1];
+
+            const sec1 = radDropFrame ? Math.max(1, Math.round((nowMs - radDropFrame.timestamp) / 1000)) : 20;
+            const sec2 = tempRiseFrame ? Math.max(1, Math.round((nowMs - tempRiseFrame.timestamp) / 1000)) : 10;
+            const sec3 = oilSoakFrame ? Math.max(0, Math.round((nowMs - oilSoakFrame.timestamp) / 1000)) : 0;
+
+            const tStep1 = formatUtcTime(radDropFrame?.timestamp || (nowMs - sec1 * 1000));
+            const tStep2 = formatUtcTime(tempRiseFrame?.timestamp || (nowMs - sec2 * 1000));
+            const tStep3 = formatUtcTime(oilSoakFrame?.timestamp || (nowMs - sec3 * 1000));
+
+            const slope10s = features.coolantTemp?.slope10s ?? 1.8;
+            const slopePerSec = (slope10s / 10).toFixed(2);
+            const viscMargin = Math.max(5, Math.min(95, Math.round(100 - Math.max(0, oilTempVal - 90) * 4.5)));
 
             const incident = {
                 id: 'INC-01',
@@ -480,7 +494,7 @@ export function evaluateRcaRules(latestMetrics = {}, rollingHistory = [], plausi
                 causalTimeline: [
                     {
                         step: 'STEP 01',
-                        time: `T-62s (${tStep1})`,
+                        time: `T-${sec1}s (${tStep1})`,
                         title: 'Step 1: Radiator Flow Blocked',
                         detail: `Radiator Core ΔT dropped to ${radDeltaVal.toFixed(1)}°C (circulation blocked).`,
                         meta: `Nominal ΔT: 14.5°C → Current: ${radDeltaVal.toFixed(1)}°C`,
@@ -488,18 +502,18 @@ export function evaluateRcaRules(latestMetrics = {}, rollingHistory = [], plausi
                     },
                     {
                         step: 'STEP 02',
-                        time: `T-45s (${tStep2})`,
+                        time: `T-${sec2}s (${tStep2})`,
                         title: 'Step 2: Engine Block Temp Rose',
-                        detail: `Engine block temp rose +1.8°C/10s under steady ${Math.round(rpmVal).toLocaleString()} RPM load.`,
-                        meta: 'Slope: +0.18°C/s (Critical Thermal Runaway)',
+                        detail: `Engine block temp climbed ${slope10s >= 0 ? '+' : ''}${slope10s.toFixed(1)}°C/10s under steady ${Math.round(rpmVal).toLocaleString()} RPM load.`,
+                        meta: `Slope: ${slopePerSec >= 0 ? '+' : ''}${slopePerSec}°C/s (Thermal Runaway)`,
                         tone: 'neutral'
                     },
                     {
                         step: 'STEP 03',
-                        time: `T-18s (${tStep3})`,
+                        time: `T-${sec3}s (${tStep3})`,
                         title: 'Step 3: Oil Loop Heat Soak',
-                        detail: `Engine oil temperature reached ${Math.round(Math.max(104, oilTempVal))}°C as block heat soaked into lubrication loop.`,
-                        meta: 'Viscosity Margin: 18% Remaining',
+                        detail: `Engine oil temperature reached ${oilTempVal.toFixed(1)}°C as block heat soaked into lubrication loop.`,
+                        meta: `Viscosity Margin: ${viscMargin}% Remaining`,
                         tone: 'critical'
                     }
                 ],
