@@ -389,6 +389,8 @@ function renderHeaderAndSidebar(store, health) {
     setText('hdr-vehicle-model', v.model);
     setText('hdr-vehicle-engine', v.engineShort);
     setText('hdr-ingest-hz', `${v.ingestHz} Hz`);
+    setText('rca-vehicle-id', v.id);
+    setText('rca-vehicle-engine', v.engine);
 
     const streamDot = document.getElementById('sidebar-stream-dot');
     const streamLabel = document.getElementById('sidebar-stream-label');

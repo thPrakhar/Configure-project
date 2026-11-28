@@ -75,13 +75,13 @@ def classify(canon: str, val: float) -> str:
 
 
 def process_packet(raw: Dict[str, Any]) -> Dict[str, Any]:
-    vin = str(raw.get("vin", "VIN-8820"))
+    vin = str(raw.get("vin") or raw.get("vehicleId") or "CONNECTED-VEHICLE")
     ts = int(raw.get("timestamp", time.time() * 1000))
     values: Dict[str, float] = {}
     metrics: Dict[str, Any] = {}
 
     for rk, rv in raw.items():
-        if rk in ("vin", "timestamp", "scenario") or isinstance(rv, (bool, dict, list)) or rv is None:
+        if rk in ("vin", "vehicleId", "model", "engine", "timestamp", "scenario") or isinstance(rv, (bool, dict, list)) or rv is None:
             continue
         stripped = re.sub(r"[^a-z0-9]", "", str(rk).lower())
         canon = ALIAS_MAP.get(stripped)
@@ -146,6 +146,8 @@ def process_packet(raw: Dict[str, Any]) -> Dict[str, Any]:
     stats["processed"] += 1
     return {
         "vin": vin,
+        "model": raw.get("model"),
+        "engine": raw.get("engine"),
         "timestamp": ts,
         "scenario": raw.get("scenario", "CONDENSE_LIVE"),
         "rawPacket": raw,

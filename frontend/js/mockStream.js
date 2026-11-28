@@ -332,6 +332,16 @@ function connectCondenseSse(url) {
                 const payload = JSON.parse(evt.data);
                 const raw = payload.rawPacket || payload.values || payload;
                 const mode = payload.scenario || 'CONDENSE_LIVE';
+                if (payload.vin || raw.vin || raw.vehicleId) {
+                    store.activeVehicle.id = String(payload.vin || raw.vin || raw.vehicleId);
+                }
+                if (payload.model || raw.model) {
+                    store.activeVehicle.model = String(payload.model || raw.model);
+                }
+                if (payload.engine || raw.engine) {
+                    store.activeVehicle.engine = String(payload.engine || raw.engine);
+                    store.activeVehicle.engineShort = String(payload.engine || raw.engine);
+                }
                 const normalized = normalizePayload(raw);
                 pushTelemetryFrame(normalized, mode, raw);
                 evaluateAndRender();
