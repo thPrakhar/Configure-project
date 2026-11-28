@@ -22,6 +22,8 @@ import { evaluateRcaRules, createManualSnapshotIncident, generateDiagnosticAdvic
 import { renderAllViews } from './ui.js';
 
 let tickerId = null;
+let sseSource = null;
+let sseStatus = 'DISCONNECTED';
 
 // Random-walk state for realistic continuous CAN generation
 const randomWalk = {
@@ -295,12 +297,56 @@ function evaluateAndRender() {
 }
 
 function runTick() {
-    if (store.streamPaused) return;
+    if (store.streamSource === 'CONDENSE_SSE' || store.streamPaused) return;
     store.scenarioStep += 1;
     const raw = buildCanPayloadForTick(store.scenarioMode, store.scenarioStep, store.scenarioStep);
     const normalized = normalizePayload(raw);
     pushTelemetryFrame(normalized, store.scenarioMode, raw);
     evaluateAndRender();
+}
+
+function disconnectCondenseSse() {
+    if (sseSource) {
+        sseSource.close();
+        sseSource = null;
+    }
+    sseStatus = 'DISCONNECTED';
+}
+
+function connectCondenseSse(url) {
+    disconnectCondenseSse();
+    const target = (url || '').trim();
+    if (!target) return;
+
+    sseStatus = 'CONNECTING';
+    updateTestDeckActiveStates();
+
+    try {
+        sseSource = new EventSource(target);
+        sseSource.onopen = () => {
+            sseStatus = 'CONNECTED';
+            updateTestDeckActiveStates();
+        };
+        sseSource.onmessage = (evt) => {
+            try {
+                const payload = JSON.parse(evt.data);
+                const raw = payload.rawPacket || payload.values || payload;
+                const mode = payload.scenario || 'CONDENSE_LIVE';
+                const normalized = normalizePayload(raw);
+                pushTelemetryFrame(normalized, mode, raw);
+                evaluateAndRender();
+            } catch {
+                // Ignore malformed SSE frames
+            }
+        };
+        sseSource.onerror = () => {
+            sseStatus = 'RECONNECTING';
+            updateTestDeckActiveStates();
+        };
+    } catch {
+        sseStatus = 'ERROR';
+        updateTestDeckActiveStates();
+    }
 }
 
 function triggerScenario(mode) {
@@ -379,6 +425,26 @@ function updateTestDeckActiveStates() {
     if (seqBadge) {
         seqBadge.textContent = `PKT #${store.packetSeq}`;
     }
+
+    const srcToggle = document.getElementById('sim-source-toggle');
+    const sseBox = document.getElementById('sim-sse-box');
+    const sseBadge = document.getElementById('sim-sse-status');
+    const isCondense = store.streamSource === 'CONDENSE_SSE';
+    if (srcToggle) {
+        srcToggle.textContent = isCondense ? 'Source: Condense SSE' : 'Source: Local Sim';
+        srcToggle.className = isCondense
+            ? 'w-full rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1.5 font-mono tabular-nums text-[10px] font-semibold text-accent text-left flex items-center justify-between'
+            : 'w-full rounded-md border border-borderSubtle bg-canvas px-2.5 py-1.5 font-mono tabular-nums text-[10px] font-semibold text-textSecondary text-left flex items-center justify-between hover:text-textPrimary';
+    }
+    if (sseBox) {
+        sseBox.classList.toggle('hidden', !isCondense);
+    }
+    if (sseBadge) {
+        sseBadge.textContent = sseStatus;
+        sseBadge.className = sseStatus === 'CONNECTED'
+            ? 'font-mono tabular-nums text-[9px] font-bold text-nominal'
+            : 'font-mono tabular-nums text-[9px] font-bold text-warning';
+    }
 }
 
 function mountTestDeck() {
@@ -400,6 +466,17 @@ function mountTestDeck() {
             </div>
         </div>
         <div id="sim-deck-body" class="mt-2.5 space-y-1.5">
+            <button id="sim-source-toggle" type="button">Source: Local Sim</button>
+            <div id="sim-sse-box" class="hidden rounded-md border border-borderSubtle bg-canvas p-2 space-y-1.5">
+                <div class="flex items-center justify-between">
+                    <span class="font-mono tabular-nums text-[9px] uppercase text-textSecondary">Condense SSE URL</span>
+                    <span id="sim-sse-status" class="font-mono tabular-nums text-[9px] font-bold text-warning">DISCONNECTED</span>
+                </div>
+                <div class="flex items-center gap-1">
+                    <input id="sim-sse-url" type="text" class="flex-1 min-w-0 rounded border border-borderSubtle bg-surface px-1.5 py-1 font-mono tabular-nums text-[10px] text-textPrimary" />
+                    <button id="sim-sse-connect" type="button" class="rounded bg-accent px-2 py-1 font-mono text-[10px] font-semibold text-white">Go</button>
+                </div>
+            </div>
             <button type="button" data-sim-scenario="RANDOM_CAN">
                 <span>1. Random CAN Stream (All 9)</span>
                 <span class="font-mono tabular-nums text-[10px] text-accent">1Hz Live</span>
@@ -448,12 +525,42 @@ function mountTestDeck() {
         });
     }
 
+    const srcToggle = document.getElementById('sim-source-toggle');
+    const sseUrlInput = document.getElementById('sim-sse-url');
+    const sseConnectBtn = document.getElementById('sim-sse-connect');
+    if (sseUrlInput) {
+        sseUrlInput.value = store.condenseStreamUrl || 'http://127.0.0.1:8080/api/stream';
+    }
+    if (srcToggle) {
+        srcToggle.addEventListener('click', () => {
+            store.streamSource = store.streamSource === 'CONDENSE_SSE' ? 'SIMULATOR' : 'CONDENSE_SSE';
+            persistState();
+            if (store.streamSource === 'CONDENSE_SSE') {
+                connectCondenseSse(store.condenseStreamUrl);
+            } else {
+                disconnectCondenseSse();
+            }
+            updateTestDeckActiveStates();
+        });
+    }
+    if (sseConnectBtn && sseUrlInput) {
+        sseConnectBtn.addEventListener('click', () => {
+            store.condenseStreamUrl = sseUrlInput.value.trim();
+            store.streamSource = 'CONDENSE_SSE';
+            persistState();
+            connectCondenseSse(store.condenseStreamUrl);
+        });
+    }
+
     updateTestDeckActiveStates();
 }
 
 function bootstrap() {
     mountTestDeck();
-    if (store.canLog.length === 0 && !store.streamPaused) {
+    if (store.streamSource === 'CONDENSE_SSE') {
+        connectCondenseSse(store.condenseStreamUrl);
+    }
+    if (store.canLog.length === 0 && !store.streamPaused && store.streamSource !== 'CONDENSE_SSE') {
         runTick();
     } else {
         evaluateAndRender();
