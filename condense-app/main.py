@@ -288,11 +288,20 @@ class CondenseHandler(BaseHTTPRequestHandler):
         return
 
 
+class ReusableThreadingHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address = True
+
+
 def main():
     t = threading.Thread(target=kafka_worker, daemon=True)
     t.start()
-    port = int(os.getenv("portNumber") or os.getenv("PORT") or "8080")
-    server = ThreadingHTTPServer(("0.0.0.0", port), CondenseHandler)
+    port = int(os.getenv("portNumber") or os.getenv("PORT") or "8081")
+    try:
+        server = ReusableThreadingHTTPServer(("0.0.0.0", port), CondenseHandler)
+    except OSError:
+        port = 8081 if port == 8080 else 0
+        server = ReusableThreadingHTTPServer(("0.0.0.0", port), CondenseHandler)
+        port = server.server_address[1]
     print(f"vehicle-health-engine listening on 0.0.0.0:{port}", flush=True)
     server.serve_forever()
 
