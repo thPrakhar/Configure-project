@@ -1,0 +1,471 @@
+/**
+ * PulseFleet 1Hz CAN Telemetry Ticker, Random CAN Generator & Scenario Test Deck
+ * Entry point imported by twin.html, diagnostics.html, and lifecycle.html.
+ */
+
+import {
+    normalizePayload,
+    checkPhysicalPlausibility,
+    computeSubsystemHealth
+} from './adapter.js';
+import {
+    store,
+    pushTelemetryFrame,
+    clearCanLog,
+    replaceRollingHistory,
+    setActiveIncident,
+    setScenarioMode,
+    resetToModeStore,
+    persistState
+} from './state.js';
+import { evaluateRcaRules, createManualSnapshotIncident, generateDiagnosticAdvice } from './rca.js';
+import { renderAllViews } from './ui.js';
+
+let tickerId = null;
+
+// Random-walk state for realistic continuous CAN generation
+const randomWalk = {
+    coolantTemp: 88.2,
+    radiatorDelta: 14.4,
+    oilPressure: 38.2,
+    oilTemp: 94.5,
+    batteryVoltage: 13.8,
+    engineRpm: 1485,
+    engineLoad: 72,
+    speed: 62.0,
+    boostPressure: 18.6
+};
+
+const ALIAS_VARIANTS = {
+    coolantTemp: ['coolant_temp', 'spn110', 'enginetemp', 'temp_c'],
+    radiatorDelta: ['rad_delta_t', 'radiator_delta', 'delta_temp', 'radiator_temp_diff'],
+    oilPressure: ['oil_psi', 'spn100', 'lube_psi', 'oil_press'],
+    oilTemp: ['oil_temp', 'spn175', 'engine_oil_temp', 'oiltemperature'],
+    batteryVoltage: ['batt_v', 'spn168', 'sys_voltage', 'battery_volts'],
+    engineRpm: ['rpm', 'spn190', 'engine_speed', 'tacho'],
+    engineLoad: ['load_pct', 'spn92', 'engine_load', 'load'],
+    speed: ['speed_mph', 'spn84', 'vehicle_speed', 'speed'],
+    boostPressure: ['boost_psi', 'spn102', 'turbo_boost', 'map_psi']
+};
+
+function pickRandomAlias(canonical) {
+    const list = ALIAS_VARIANTS[canonical] || [canonical];
+    return list[Math.floor(Math.random() * list.length)];
+}
+
+function clamp(val, min, max) {
+    return Math.max(min, Math.min(max, val));
+}
+
+function jitter(current, stepSize, mean, pullStrength, min, max, decimals = 1) {
+    const delta = (Math.random() - 0.5) * 2 * stepSize + (mean - current) * pullStrength;
+    return Number(clamp(current + delta, min, max).toFixed(decimals));
+}
+
+function buildRandomCanPayload() {
+    const timestamp = Date.now();
+
+    // Realistic bounded random walk across all 9 sensors in all 4 categories
+    randomWalk.coolantTemp = jitter(randomWalk.coolantTemp, 1.4, 90.0, 0.08, 82.0, 101.2, 1);
+    randomWalk.radiatorDelta = jitter(randomWalk.radiatorDelta, 1.1, 13.5, 0.12, 6.8, 19.5, 1);
+    randomWalk.oilPressure = jitter(randomWalk.oilPressure, 1.6, 37.5, 0.12, 23.0, 48.0, 1);
+    randomWalk.oilTemp = jitter(randomWalk.oilTemp, 1.0, 96.0, 0.08, 86.0, 112.5, 1);
+    randomWalk.batteryVoltage = jitter(randomWalk.batteryVoltage, 0.15, 13.8, 0.25, 13.1, 14.5, 1);
+    randomWalk.engineRpm = Math.round(jitter(randomWalk.engineRpm, 95, 1520, 0.14, 1100, 1980, 0));
+    randomWalk.engineLoad = Math.round(jitter(randomWalk.engineLoad, 6, 70, 0.14, 38, 89, 0));
+    randomWalk.speed = jitter(randomWalk.speed, 2.2, 62.0, 0.14, 48.0, 76.5, 1);
+    randomWalk.boostPressure = jitter(randomWalk.boostPressure, 2.5, 19.0, 0.14, 8.0, 34.0, 1);
+
+    const packet = { timestamp };
+    for (const [canonical, val] of Object.entries(randomWalk)) {
+        packet[pickRandomAlias(canonical)] = val;
+    }
+    return packet;
+}
+
+function buildCanPayloadForTick(mode, step, tickCount) {
+    if (mode === 'RANDOM_CAN') {
+        return buildRandomCanPayload();
+    }
+
+    const timestamp = Date.now();
+    const phase = tickCount * 0.45;
+    const useAltAliases = tickCount % 2 === 1;
+
+    if (mode === 'SENSOR_SHORT') {
+        const spikedTemp = Number((128.4 + Math.sin(phase) * 0.6).toFixed(1));
+        return useAltAliases
+            ? {
+                timestamp,
+                spn110: spikedTemp,
+                radiator_temp_diff: 14.2,
+                oil_press: 38.0,
+                spn175: 94.0,
+                batt_v: 13.8,
+                spn190: 1480,
+                engine_load: 72,
+                speed_mph: 62.0,
+                boost_psi: 18.4
+            }
+            : {
+                timestamp,
+                coolant_temp: spikedTemp,
+                rad_delta_t: 14.2,
+                oil_psi: 38.0,
+                oil_temp: 94.0,
+                sys_voltage: 13.8,
+                rpm: 1480,
+                load_pct: 72,
+                vehicle_speed: 62.0,
+                spn102: 18.4
+            };
+    }
+
+    if (mode === 'THERMOSTAT_FAILURE') {
+        const progress = Math.min(1, step / 8);
+        const coolantVal = Number((88.4 + progress * 18.4 + Math.sin(phase) * 0.15).toFixed(1));
+        const radDeltaVal = Number((Math.max(2.1, 14.2 - progress * 12.1)).toFixed(1));
+        const oilTempVal = Number((94.0 + progress * 10.2).toFixed(1));
+        const oilPressVal = Number((38.0 - progress * 5.6).toFixed(1));
+
+        return useAltAliases
+            ? {
+                timestamp,
+                enginetemp: coolantVal,
+                radiator_delta: radDeltaVal,
+                spn100: oilPressVal,
+                engine_oil_temp: oilTempVal,
+                spn168: 13.8,
+                engine_speed: 1480,
+                spn92: 74,
+                spn84: 58.4,
+                boost_psi: 19.1
+            }
+            : {
+                timestamp,
+                coolant_temp: coolantVal,
+                rad_delta_t: radDeltaVal,
+                oil_psi: oilPressVal,
+                oil_temp: oilTempVal,
+                batt_v: 13.8,
+                rpm: 1480,
+                load_pct: 74,
+                speed: 58.4,
+                spn102: 19.1
+            };
+    }
+
+    // NORMAL Highway Cruise
+    const coolantVal = Number((88.0 + Math.sin(phase) * 0.7).toFixed(1));
+    const radDeltaVal = Number((14.5 + Math.cos(phase) * 0.4).toFixed(1));
+    const oilPressVal = Number((38.0 + Math.sin(phase * 0.7) * 0.3).toFixed(1));
+    const oilTempVal = Number((94.0 + Math.cos(phase * 0.5) * 0.3).toFixed(1));
+
+    return useAltAliases
+        ? {
+            timestamp,
+            temp_c: coolantVal,
+            delta_temp: radDeltaVal,
+            lube_psi: oilPressVal,
+            oiltemperature: oilTempVal,
+            voltage: 13.8,
+            tacho: 1480,
+            load: 72,
+            speed_mph: 62.0,
+            spn102: 18.5
+        }
+        : {
+            timestamp,
+            coolant_temp: coolantVal,
+            rad_delta_t: radDeltaVal,
+            oil_psi: oilPressVal,
+            oil_temp: oilTempVal,
+            batt_v: 13.8,
+            rpm: 1480,
+            load_pct: 72,
+            speed: 62.0,
+            boost_psi: 18.5
+        };
+}
+
+function seedThermostatFailureBuffer() {
+    const now = Date.now();
+    const frames = [];
+    for (let i = 59; i >= 0; i -= 1) {
+        const tElapsed = 59 - i;
+        const rampProgress = Math.max(0, Math.min(1, (tElapsed - 14) / 45));
+        const radDelta = Number((14.5 - Math.min(1, tElapsed / 18) * 12.4).toFixed(1));
+        const coolant = Number((88.2 + rampProgress * 18.6).toFixed(1));
+        const oilTemp = Number((94.0 + rampProgress * 10.2).toFixed(1));
+        const oilPress = Number((38.0 - rampProgress * 5.6).toFixed(1));
+
+        const normalized = normalizePayload({
+            timestamp: now - i * 1000,
+            coolant_temp: coolant,
+            rad_delta_t: radDelta,
+            oil_psi: oilPress,
+            oil_temp: oilTemp,
+            batt_v: 13.8,
+            rpm: 1480,
+            load_pct: 74,
+            speed_mph: 58.4,
+            boost_psi: 19.1
+        });
+        frames.push({ timestamp: normalized.timestamp, ...normalized.values });
+    }
+    replaceRollingHistory(frames);
+}
+
+function evaluateAndRender() {
+    const plausibility = checkPhysicalPlausibility(store.rollingHistory, store.latestMetrics);
+    const rcaResult = evaluateRcaRules(
+        store.latestMetrics,
+        store.rollingHistory,
+        plausibility,
+        store.activeIncident
+    );
+
+    if (rcaResult.incident && rcaResult.incident !== store.activeIncident) {
+        setActiveIncident(rcaResult.incident);
+    }
+
+    const health = computeSubsystemHealth(store.latestMetrics, rcaResult);
+
+    renderAllViews(store, plausibility, health, rcaResult, {
+        onCursorChange: (offset) => {
+            store.replayCursorOffset = offset;
+            persistState();
+        },
+        onFreezeSnapshot: () => {
+            const snapIncident = createManualSnapshotIncident(store.latestMetrics, store.rollingHistory);
+            setActiveIncident(snapIncident);
+            evaluateAndRender();
+        },
+        onExportSnapshot: () => {
+            const payload = {
+                exportedAt: new Date().toISOString(),
+                vehicle: store.activeVehicle,
+                scenarioMode: store.scenarioMode,
+                latestMetrics: store.latestMetrics,
+                activeIncident: store.activeIncident,
+                rollingHistory: store.rollingHistory,
+                recentCanLog: store.canLog
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const anchor = document.createElement('a');
+            anchor.href = url;
+            anchor.download = `pulsefleet-snapshot-${store.activeVehicle.id}.json`;
+            document.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+            URL.revokeObjectURL(url);
+        },
+        onChangeLogFilter: (cat) => {
+            store.logCategoryFilter = cat;
+            persistState();
+            evaluateAndRender();
+        },
+        onClearCanLog: () => {
+            clearCanLog();
+            evaluateAndRender();
+        },
+        onSelectIncident: (historyId) => {
+            store.inspectedHistoryId = historyId;
+            store._liveCopilotAdvice = null;
+            persistState();
+            evaluateAndRender();
+        },
+        onSaveCopilotEndpoint: (url) => {
+            store.copilotEndpoint = (url || '').trim();
+            store._liveCopilotAdvice = null;
+            persistState();
+            evaluateAndRender();
+        },
+        onAnalyzeCopilot: async () => {
+            const btn = document.getElementById('btn-ai-diagnose');
+            if (btn) btn.textContent = 'Analyzing...';
+            store._liveCopilotAdvice = await generateDiagnosticAdvice(store, rcaResult, store.copilotEndpoint);
+            if (btn) btn.textContent = 'Refresh Fix Plan';
+            evaluateAndRender();
+        }
+    });
+
+    updateTestDeckActiveStates();
+}
+
+function runTick() {
+    if (store.streamPaused) return;
+    store.scenarioStep += 1;
+    const raw = buildCanPayloadForTick(store.scenarioMode, store.scenarioStep, store.scenarioStep);
+    const normalized = normalizePayload(raw);
+    pushTelemetryFrame(normalized, store.scenarioMode, raw);
+    evaluateAndRender();
+}
+
+function triggerScenario(mode) {
+    store.streamPaused = false;
+    store.inspectedHistoryId = null;
+    store._liveCopilotAdvice = null;
+    if (mode === 'RANDOM_CAN') {
+        resetToModeStore('RANDOM_CAN');
+        const raw = buildRandomCanPayload();
+        pushTelemetryFrame(normalizePayload(raw), 'RANDOM_CAN', raw);
+        evaluateAndRender();
+        return;
+    }
+
+    if (mode === 'NORMAL') {
+        resetToModeStore('NORMAL');
+        const raw = buildCanPayloadForTick('NORMAL', 0, 0);
+        pushTelemetryFrame(normalizePayload(raw), 'NORMAL', raw);
+        evaluateAndRender();
+        return;
+    }
+
+    if (mode === 'THERMOSTAT_FAILURE') {
+        setScenarioMode('THERMOSTAT_FAILURE', 0);
+        setActiveIncident(null);
+        const isTwinPage = Boolean(document.getElementById('rollingTelemetryChart'));
+        if (!isTwinPage) {
+            seedThermostatFailureBuffer();
+            store.scenarioStep = 10;
+            const raw = buildCanPayloadForTick('THERMOSTAT_FAILURE', 10, 10);
+            pushTelemetryFrame(normalizePayload(raw), 'THERMOSTAT_FAILURE', raw);
+        } else {
+            store.scenarioStep = 1;
+            const raw = buildCanPayloadForTick('THERMOSTAT_FAILURE', 1, 1);
+            pushTelemetryFrame(normalizePayload(raw), 'THERMOSTAT_FAILURE', raw);
+        }
+        evaluateAndRender();
+        return;
+    }
+
+    if (mode === 'SENSOR_SHORT') {
+        if ((store.latestMetrics.coolantTemp?.value ?? 88) > 100) {
+            resetToModeStore('SENSOR_SHORT');
+        }
+        setScenarioMode('SENSOR_SHORT', 1);
+        const raw = buildCanPayloadForTick('SENSOR_SHORT', 1, 1);
+        pushTelemetryFrame(normalizePayload(raw), 'SENSOR_SHORT', raw);
+        evaluateAndRender();
+    }
+}
+
+function updateTestDeckActiveStates() {
+    const buttons = document.querySelectorAll('[data-sim-scenario]');
+    buttons.forEach((btn) => {
+        const isActive = btn.dataset.simScenario === store.scenarioMode;
+        btn.className = isActive
+            ? 'w-full text-left rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-[11px] font-semibold text-accent transition flex items-center justify-between'
+            : 'w-full text-left rounded-md border border-borderSubtle bg-canvas px-2.5 py-1.5 text-[11px] font-medium text-textPrimary hover:bg-slate-100 transition flex items-center justify-between';
+    });
+
+    const pauseBtn = document.getElementById('sim-toggle-pause');
+    const dot = document.getElementById('sim-status-dot');
+    if (pauseBtn) {
+        pauseBtn.textContent = store.streamPaused ? 'Start Generator' : 'Stop Generator';
+        pauseBtn.className = store.streamPaused
+            ? 'rounded border border-emerald-200 bg-nominal-bg px-2 py-0.5 font-mono tabular-nums text-[10px] font-semibold text-nominal hover:opacity-90'
+            : 'rounded border border-red-200 bg-critical-bg px-2 py-0.5 font-mono tabular-nums text-[10px] font-semibold text-critical hover:opacity-90';
+    }
+    if (dot) {
+        dot.className = store.streamPaused
+            ? 'h-2 w-2 rounded-full bg-amber-500'
+            : 'h-2 w-2 rounded-full bg-emerald-500 animate-pulse';
+    }
+
+    const seqBadge = document.getElementById('sim-packet-seq');
+    if (seqBadge) {
+        seqBadge.textContent = `PKT #${store.packetSeq}`;
+    }
+}
+
+function mountTestDeck() {
+    if (document.getElementById('pf-sim-dock')) return;
+
+    const dock = document.createElement('div');
+    dock.id = 'pf-sim-dock';
+    dock.className = 'fixed bottom-4 right-4 z-50 w-80 rounded-lg border border-borderSubtle bg-surface p-3 font-sans';
+    dock.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+                <span id="sim-status-dot" class="h-2 w-2 rounded-full bg-emerald-500"></span>
+                <span class="font-mono tabular-nums text-[10px] font-bold uppercase tracking-wider text-textPrimary">CAN Generator</span>
+                <span id="sim-packet-seq" class="rounded bg-canvas border border-borderSubtle px-1 py-0.5 font-mono tabular-nums text-[9px] text-textSecondary">PKT #0</span>
+            </div>
+            <div class="flex items-center gap-1">
+                <button id="sim-toggle-pause" type="button">Stop Generator</button>
+                <button id="sim-toggle-collapse" type="button" class="rounded border border-borderSubtle bg-canvas px-1.5 py-0.5 font-mono tabular-nums text-[10px] text-textSecondary hover:text-textPrimary">Hide</button>
+            </div>
+        </div>
+        <div id="sim-deck-body" class="mt-2.5 space-y-1.5">
+            <button type="button" data-sim-scenario="RANDOM_CAN">
+                <span>1. Random CAN Stream (All 9)</span>
+                <span class="font-mono tabular-nums text-[10px] text-accent">1Hz Live</span>
+            </button>
+            <button type="button" data-sim-scenario="NORMAL">
+                <span>2. Normal Highway Cruise</span>
+                <span class="font-mono tabular-nums text-[10px] text-textSecondary">88°C</span>
+            </button>
+            <button type="button" data-sim-scenario="THERMOSTAT_FAILURE">
+                <span>3. Thermostat Valve Failure</span>
+                <span class="font-mono tabular-nums text-[10px] text-critical">106.8°C</span>
+            </button>
+            <button type="button" data-sim-scenario="SENSOR_SHORT">
+                <span>4. Sensor Wiring Short</span>
+                <span class="font-mono tabular-nums text-[10px] text-warning">128°C Spike</span>
+            </button>
+        </div>
+    `;
+
+    document.body.appendChild(dock);
+
+    dock.querySelectorAll('[data-sim-scenario]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            triggerScenario(btn.dataset.simScenario);
+        });
+    });
+
+    const pauseBtn = document.getElementById('sim-toggle-pause');
+    if (pauseBtn) {
+        pauseBtn.addEventListener('click', () => {
+            store.streamPaused = !store.streamPaused;
+            persistState();
+            evaluateAndRender();
+        });
+    }
+
+    const collapseBtn = document.getElementById('sim-toggle-collapse');
+    const bodyEl = document.getElementById('sim-deck-body');
+    if (collapseBtn && bodyEl) {
+        collapseBtn.addEventListener('click', () => {
+            const isHidden = bodyEl.classList.toggle('hidden');
+            collapseBtn.textContent = isHidden ? 'Show' : 'Hide';
+            dock.className = isHidden
+                ? 'fixed bottom-4 right-4 z-50 w-auto rounded-lg border border-borderSubtle bg-surface px-3 py-2 font-sans'
+                : 'fixed bottom-4 right-4 z-50 w-80 rounded-lg border border-borderSubtle bg-surface p-3 font-sans';
+        });
+    }
+
+    updateTestDeckActiveStates();
+}
+
+function bootstrap() {
+    mountTestDeck();
+    if (store.canLog.length === 0 && !store.streamPaused) {
+        runTick();
+    } else {
+        evaluateAndRender();
+    }
+
+    if (!tickerId) {
+        tickerId = setInterval(runTick, 1000);
+    }
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootstrap);
+} else {
+    bootstrap();
+}

@@ -1,0 +1,897 @@
+/**
+ * PulseFleet Reactive UI Renderer
+ * Dynamically adapts telemetry cards, subsystem ribbons, incoming CAN log,
+ * and updates all Tailwind-styled DOM hooks across twin, diagnostics, and lifecycle screens.
+ */
+
+import { updateRollingTelemetryChart, renderBlackboxReplay } from './charts.js';
+import { buildNominalLifecycle, buildHistoricalInc00, buildDeterministicAdvice } from './rca.js';
+
+const SUBSYSTEM_IDS = ['THERMAL', 'LUBRICATION', 'ELECTRICAL', 'POWERTRAIN'];
+const STATUS_RANK = { NOMINAL: 1, WARNING: 2, CRITICAL: 3 };
+
+function setText(id, value) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = value;
+}
+
+function unwrapMetrics(input) {
+    if (!input || typeof input !== 'object') return {};
+    if (input.metrics && typeof input.metrics === 'object') return input.metrics;
+    return input;
+}
+
+function getStatusPillClasses(tone) {
+    if (tone === 'CRITICAL') {
+        return 'bg-critical-bg text-critical border border-red-200';
+    }
+    if (tone === 'WARNING') {
+        return 'bg-warning-bg text-warning border border-amber-200';
+    }
+    return 'bg-nominal-bg text-nominal border border-emerald-200';
+}
+
+function getStatusDotColor(tone) {
+    if (tone === 'CRITICAL') return 'bg-red-600';
+    if (tone === 'WARNING') return 'bg-amber-500';
+    return 'bg-emerald-500';
+}
+
+function formatMetricValue(key, value) {
+    if (typeof value !== 'number' || !Number.isFinite(value)) return '--';
+    if (key === 'engineRpm') return Math.round(value).toLocaleString();
+    if (key === 'engineLoad') return Math.round(value).toString();
+    return value.toFixed(1);
+}
+
+function getCardBorderClass(status) {
+    if (status === 'CRITICAL') return 'border-red-300';
+    if (status === 'WARNING') return 'border-amber-300';
+    return 'border-slate-200';
+}
+
+function getValueColorClass(status) {
+    if (status === 'CRITICAL') return 'text-critical';
+    if (status === 'WARNING') return 'text-warning';
+    return 'text-textPrimary';
+}
+
+function formatTimeHMS(ms) {
+    const d = new Date(ms || Date.now());
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    const ss = String(d.getSeconds()).padStart(2, '0');
+    return `${hh}:${mm}:${ss}`;
+}
+
+/**
+ * Dynamically mounts or updates metric cards inside #telemetry-grid
+ * by inspecting the normalized metrics payload at runtime.
+ */
+export function renderDynamicTelemetryGrid(inputMetrics, rcaResult = null) {
+    const grid = document.getElementById('telemetry-grid');
+    if (!grid) return;
+
+    const metrics = unwrapMetrics(inputMetrics);
+    const activeKeys = new Set(Object.keys(metrics));
+
+    Array.from(grid.children).forEach((child) => {
+        const key = child.dataset.metricKey;
+        if (key && !activeKeys.has(key)) {
+            child.remove();
+        }
+    });
+
+    for (const [key, metric] of Object.entries(metrics)) {
+        if (!metric || typeof metric.value !== 'number') continue;
+
+        const effectiveStatus = (rcaResult?.sensorFault && key === 'coolantTemp')
+            ? 'WARNING'
+            : (metric.status || 'NOMINAL');
+
+        const cardId = `metric-card-${key}`;
+        let card = document.getElementById(cardId);
+
+        if (!card) {
+            card = document.createElement('div');
+            card.id = cardId;
+            card.dataset.metricKey = key;
+            card.className = `bg-surface rounded-lg border ${getCardBorderClass(effectiveStatus)} p-4 flex flex-col justify-between transition-colors`;
+            card.innerHTML = `
+                <div class="flex items-center justify-between gap-2">
+                    <span data-role="label" class="text-xs font-medium text-textSecondary truncate"></span>
+                    <span data-role="subsystem" class="rounded bg-blue-50 px-1.5 py-0.5 font-mono tabular-nums text-[10px] font-semibold text-accent shrink-0"></span>
+                </div>
+                <div class="mt-3 flex items-baseline gap-1.5">
+                    <span data-role="value" class="text-3xl font-bold font-mono tabular-nums tracking-tight"></span>
+                    <span data-role="unit" class="text-sm font-mono tabular-nums text-textSecondary"></span>
+                </div>
+                <div class="mt-3 flex items-center justify-between gap-2 text-xs">
+                    <span data-role="status-line" class="font-mono tabular-nums font-medium"></span>
+                    <span data-role="raw-key" class="font-mono tabular-nums text-[10px] text-textSecondary"></span>
+                </div>
+            `;
+            grid.appendChild(card);
+        }
+
+        card.className = `bg-surface rounded-lg border ${getCardBorderClass(effectiveStatus)} p-4 flex flex-col justify-between transition-colors`;
+
+        const labelEl = card.querySelector('[data-role="label"]');
+        const subEl = card.querySelector('[data-role="subsystem"]');
+        const valEl = card.querySelector('[data-role="value"]');
+        const unitEl = card.querySelector('[data-role="unit"]');
+        const statusEl = card.querySelector('[data-role="status-line"]');
+        const rawKeyEl = card.querySelector('[data-role="raw-key"]');
+
+        if (labelEl) labelEl.textContent = metric.label || key;
+        if (subEl) subEl.textContent = metric.subsystem || 'GENERAL';
+        if (valEl) {
+            valEl.textContent = formatMetricValue(key, metric.value);
+            valEl.className = `text-3xl font-bold font-mono tabular-nums tracking-tight ${getValueColorClass(effectiveStatus)}`;
+        }
+        if (unitEl) unitEl.textContent = metric.unit || '';
+
+        if (statusEl) {
+            const nom = Array.isArray(metric.nominal) ? `${metric.nominal[0]}–${metric.nominal[1]}${metric.unit || ''}` : 'Nominal';
+            if (rcaResult?.sensorFault && key === 'coolantTemp') {
+                statusEl.textContent = '⚠ Harness spike isolated';
+                statusEl.className = 'font-mono tabular-nums font-medium text-warning';
+            } else if (effectiveStatus === 'CRITICAL') {
+                statusEl.textContent = `▲ Critical · Band ${nom}`;
+                statusEl.className = 'font-mono tabular-nums font-medium text-critical';
+            } else if (effectiveStatus === 'WARNING') {
+                statusEl.textContent = `▲ Warning · Band ${nom}`;
+                statusEl.className = 'font-mono tabular-nums font-medium text-warning';
+            } else {
+                statusEl.textContent = `✓ Nominal (${nom})`;
+                statusEl.className = 'font-mono tabular-nums font-medium text-nominal';
+            }
+        }
+
+        if (rawKeyEl) {
+            rawKeyEl.textContent = metric.rawKey ? `src:${metric.rawKey}` : '';
+        }
+    }
+}
+
+/**
+ * Updates the 4 subsystem status pills and subtexts dynamically based on which
+ * sensors are present in the incoming normalized payload.
+ */
+export function updateSubsystemRibbon(inputMetrics, rcaResult = null) {
+    const metrics = unwrapMetrics(inputMetrics);
+
+    const grouped = {
+        THERMAL: [],
+        LUBRICATION: [],
+        ELECTRICAL: [],
+        POWERTRAIN: []
+    };
+
+    for (const [key, metric] of Object.entries(metrics)) {
+        if (!metric || typeof metric.value !== 'number') continue;
+        const sub = metric.subsystem;
+        if (sub && grouped[sub]) {
+            const effectiveStatus = (rcaResult?.sensorFault && key === 'coolantTemp')
+                ? 'WARNING'
+                : (metric.status || 'NOMINAL');
+            grouped[sub].push({ key, ...metric, effectiveStatus });
+        }
+    }
+
+    for (const sub of SUBSYSTEM_IDS) {
+        const lower = sub.toLowerCase();
+        const pillEl = document.getElementById(`subsystem-pill-${lower}`);
+        const subtextEl = document.getElementById(`subsystem-subtext-${lower}`);
+        const list = grouped[sub];
+
+        if (!list || list.length === 0) {
+            if (pillEl) {
+                pillEl.className = 'inline-flex items-center gap-1 rounded-full bg-slate-100 text-slate-400 border border-slate-200 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide';
+                pillEl.textContent = 'NOT ACTIVE';
+            }
+            if (subtextEl) {
+                subtextEl.textContent = `No ${lower} sensors in active payload`;
+            }
+            continue;
+        }
+
+        let worst = 'NOMINAL';
+        for (const item of list) {
+            if ((STATUS_RANK[item.effectiveStatus] || 1) > (STATUS_RANK[worst] || 1)) {
+                worst = item.effectiveStatus;
+            }
+        }
+
+        if (pillEl) {
+            pillEl.className = `inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${getStatusPillClasses(worst)}`;
+            if (sub === 'THERMAL' && rcaResult?.sensorFault) {
+                pillEl.textContent = 'SENSOR FAULT';
+            } else {
+                pillEl.textContent = worst === 'NOMINAL' ? '● NOMINAL' : worst;
+            }
+        }
+
+        if (subtextEl) {
+            if (sub === 'THERMAL') {
+                const coolant = metrics.coolantTemp?.value;
+                const radDt = metrics.radiatorDelta?.value;
+                if (rcaResult?.sensorFault) {
+                    subtextEl.textContent = 'Signal spike isolated — mechanical temp nominal';
+                } else if (worst === 'CRITICAL') {
+                    subtextEl.textContent = typeof radDt === 'number'
+                        ? `Coolant overheating (${radDt.toFixed(1)}°C radiator ΔT)`
+                        : 'Coolant temperature above critical threshold';
+                } else if (worst === 'WARNING') {
+                    subtextEl.textContent = 'Coolant running hotter than normal';
+                } else {
+                    subtextEl.textContent = typeof coolant === 'number'
+                        ? `Operating within nominal band (${coolant.toFixed(1)}°C)`
+                        : 'Thermal telemetry nominal';
+                }
+            } else if (sub === 'LUBRICATION') {
+                const psi = metrics.oilPressure?.value;
+                subtextEl.textContent = worst === 'NOMINAL'
+                    ? `Pressure envelope verified (${typeof psi === 'number' ? psi.toFixed(1) + ' PSI' : 'Nominal'})`
+                    : `Oil loop attention required (${typeof psi === 'number' ? psi.toFixed(1) + ' PSI' : 'Out of band'})`;
+            } else if (sub === 'ELECTRICAL') {
+                const v = metrics.batteryVoltage?.value;
+                subtextEl.textContent = worst === 'NOMINAL'
+                    ? `${typeof v === 'number' ? v.toFixed(1) + 'V' : '13.8V'} Alternator regulated`
+                    : `Charging bus deviation (${typeof v === 'number' ? v.toFixed(1) + 'V' : 'Alert'})`;
+            } else if (sub === 'POWERTRAIN') {
+                const rpm = metrics.engineRpm?.value;
+                const spd = metrics.speed?.value;
+                subtextEl.textContent = worst === 'NOMINAL'
+                    ? `${typeof rpm === 'number' ? Math.round(rpm).toLocaleString() + ' RPM' : 'RPM'} & Load covariance normal`
+                    : `Powertrain limit alert (${typeof spd === 'number' ? spd.toFixed(1) + ' mph' : 'Check load'})`;
+            }
+        }
+    }
+
+    const coolant = metrics.coolantTemp?.value;
+    const deltaEl = document.getElementById('thermal-card-delta');
+    if (deltaEl) {
+        if (typeof coolant === 'number') {
+            const delta = coolant - 88.0;
+            deltaEl.textContent = `${delta >= 0 ? '+' : ''}${delta.toFixed(1)}°C`;
+            deltaEl.className = `font-mono tabular-nums font-semibold ${
+                rcaResult?.sensorFault ? 'text-warning' : (Math.abs(delta) > 8 ? 'text-critical' : 'text-nominal')
+            }`;
+        } else {
+            deltaEl.textContent = '--';
+            deltaEl.className = 'font-mono tabular-nums font-semibold text-textSecondary';
+        }
+    }
+
+    setText('lube-card-psi', typeof metrics.oilPressure?.value === 'number' ? `${metrics.oilPressure.value.toFixed(1)} PSI` : '--');
+    if (typeof metrics.batteryVoltage?.value === 'number') {
+        setText('elec-card-sub', `Output: Stable ${metrics.batteryVoltage.value.toFixed(1)}V`);
+        setText('elec-card-volts', `${metrics.batteryVoltage.value.toFixed(1)} V`);
+    } else {
+        setText('elec-card-sub', 'Bus Voltage');
+        setText('elec-card-volts', '--');
+    }
+
+    if (typeof metrics.engineLoad?.value === 'number') {
+        setText('pwr-card-torque', `TORQUE: ${Math.round(metrics.engineLoad.value * 16.8).toLocaleString()} Nm`);
+    } else {
+        setText('pwr-card-torque', 'TORQUE: --');
+    }
+    setText('pwr-card-rpm', typeof metrics.engineRpm?.value === 'number' ? `${Math.round(metrics.engineRpm.value).toLocaleString()} RPM` : '--');
+}
+
+function renderCanLog(store, handlers = {}) {
+    const logBody = document.getElementById('can-log-body');
+    if (!logBody) return;
+
+    const filter = store.logCategoryFilter || 'ALL';
+    const entries = store.canLog || [];
+    setText('can-log-count', `${entries.length} Frames`);
+
+    document.querySelectorAll('[data-log-filter]').forEach((btn) => {
+        const isActive = btn.dataset.logFilter === filter;
+        btn.className = isActive
+            ? 'rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 font-mono tabular-nums text-[11px] font-semibold text-accent'
+            : 'rounded-md border border-borderSubtle bg-canvas px-2.5 py-1 font-mono tabular-nums text-[11px] text-textSecondary hover:text-textPrimary';
+
+        if (!btn.dataset.bound && typeof handlers.onChangeLogFilter === 'function') {
+            btn.dataset.bound = 'true';
+            btn.addEventListener('click', () => handlers.onChangeLogFilter(btn.dataset.logFilter));
+        }
+    });
+
+    const clearBtn = document.getElementById('btn-clear-can-log');
+    if (clearBtn && !clearBtn.dataset.bound && typeof handlers.onClearCanLog === 'function') {
+        clearBtn.dataset.bound = 'true';
+        clearBtn.addEventListener('click', handlers.onClearCanLog);
+    }
+
+    if (entries.length === 0) {
+        logBody.innerHTML = `
+            <div class="rounded-lg border border-borderSubtle bg-canvas p-4 text-center font-mono tabular-nums text-xs text-textSecondary">
+                Waiting for incoming CAN packets...
+            </div>
+        `;
+        return;
+    }
+
+    const prevScrollTop = logBody.scrollTop;
+    const categoriesToShow = filter === 'ALL' ? SUBSYSTEM_IDS : [filter];
+
+    logBody.innerHTML = entries.map((entry) => {
+        const grouped = { THERMAL: [], LUBRICATION: [], ELECTRICAL: [], POWERTRAIN: [] };
+        for (const [key, metric] of Object.entries(entry.metrics || {})) {
+            if (metric && grouped[metric.subsystem]) {
+                grouped[metric.subsystem].push({ key, ...metric });
+            }
+        }
+
+        const catBlocks = categoriesToShow.map((cat) => {
+            const list = grouped[cat] || [];
+            if (list.length === 0) {
+                return `
+                    <div class="rounded border border-borderSubtle bg-surface px-2.5 py-1.5">
+                        <div class="font-mono tabular-nums text-[10px] font-semibold text-textSecondary">${cat}</div>
+                        <div class="font-mono tabular-nums text-[10px] text-slate-400">No sensors in frame</div>
+                    </div>
+                `;
+            }
+
+            const lines = list.map((item) => {
+                const statusColor = item.status === 'CRITICAL'
+                    ? 'text-critical'
+                    : (item.status === 'WARNING' ? 'text-warning' : 'text-nominal');
+                return `
+                    <div class="flex items-center justify-between gap-2 font-mono tabular-nums text-[11px]">
+                        <span class="text-textSecondary truncate" title="Canonical: ${item.key}">${item.rawKey || item.key}</span>
+                        <span class="font-semibold ${statusColor} shrink-0">${formatMetricValue(item.key, item.value)} ${item.unit}</span>
+                    </div>
+                `;
+            }).join('');
+
+            return `
+                <div class="rounded border border-borderSubtle bg-surface px-2.5 py-1.5 space-y-0.5">
+                    <div class="font-mono tabular-nums text-[10px] font-semibold uppercase tracking-wide text-accent">${cat}</div>
+                    ${lines}
+                </div>
+            `;
+        }).join('');
+
+        const gridCols = filter === 'ALL' ? 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-4' : 'grid-cols-1';
+
+        return `
+            <div class="rounded-lg border border-borderSubtle bg-canvas p-3 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2 font-mono tabular-nums text-[11px]">
+                    <div class="flex items-center gap-2">
+                        <span class="rounded bg-surface border border-borderSubtle px-1.5 py-0.5 font-semibold text-textPrimary">#${String(entry.seq).padStart(4, '0')}</span>
+                        <span class="text-textSecondary">${formatTimeHMS(entry.timestamp)}</span>
+                        <span class="rounded bg-blue-50 border border-blue-200 px-1.5 py-0.5 text-[10px] font-semibold text-accent">${entry.mode}</span>
+                    </div>
+                    <span class="text-[10px] text-textSecondary">${Object.keys(entry.metrics || {}).length} sensors parsed</span>
+                </div>
+                <div class="grid ${gridCols} gap-2">
+                    ${catBlocks}
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    if (prevScrollTop > 10) {
+        logBody.scrollTop = prevScrollTop;
+    }
+}
+
+function renderHeaderAndSidebar(store, health) {
+    const v = store.activeVehicle;
+    setText('sidebar-latency', `${v.latencyMs}ms`);
+    setText('hdr-vehicle-id', v.id);
+    setText('hdr-vehicle-model', v.model);
+    setText('hdr-vehicle-engine', v.engineShort);
+    setText('hdr-ingest-hz', `${v.ingestHz} Hz`);
+
+    const streamDot = document.getElementById('sidebar-stream-dot');
+    const streamLabel = document.getElementById('sidebar-stream-label');
+    if (streamDot && streamLabel) {
+        streamDot.className = store.streamPaused
+            ? 'h-1.5 w-1.5 rounded-full bg-amber-500'
+            : 'h-1.5 w-1.5 rounded-full bg-emerald-500';
+        streamLabel.textContent = store.streamPaused ? 'STREAM: STOPPED' : 'STREAM: ACTIVE';
+    }
+
+    const healthPill = document.getElementById('hdr-health-pill');
+    if (healthPill) {
+        const pillClasses = getStatusPillClasses(health.healthTone);
+        const dotClass = getStatusDotColor(health.healthTone);
+        healthPill.className = `inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium font-mono tabular-nums ${pillClasses}`;
+        healthPill.innerHTML = `<span class="h-2 w-2 rounded-full ${dotClass}"></span>Health: ${health.healthScore}/100 · ${health.healthLabel}`;
+    }
+}
+
+function renderTwinScreen(store, plausibility, health, rcaResult, handlers = {}) {
+    if (!document.getElementById('telemetry-grid')) return;
+
+    const m = store.latestMetrics;
+    updateSubsystemRibbon(m, rcaResult);
+    renderDynamicTelemetryGrid(m, rcaResult);
+    renderCanLog(store, handlers);
+
+    const coolant = m.coolantTemp?.value ?? 88.0;
+    const oilPress = m.oilPressure?.value ?? 38.0;
+    const baseline = store.activeVehicle.baselineCoolant;
+    const delta = coolant - baseline;
+
+    const plausBadge = document.getElementById('plausibility-badge');
+    if (plausBadge) {
+        const badgeTone = plausibility.isSensorFault ? 'CRITICAL' : 'NOMINAL';
+        plausBadge.className = `inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide ${getStatusPillClasses(badgeTone)}`;
+        plausBadge.textContent = plausibility.badgeText;
+    }
+    setText('plaus-rise-rate', `${plausibility.riseRate10s >= 0 ? '+' : ''}${plausibility.riseRate10s.toFixed(1)}°C / ${plausibility.isSensorFault ? '1s' : '10s'}`);
+    setText('plausibility-desc-1', plausibility.riseDesc);
+    setText('plaus-oil-lag', `Δt = +${plausibility.oilLagSeconds}s`);
+    setText('plausibility-desc-2', plausibility.oilDesc);
+
+    const plausResultBox = document.getElementById('plaus-result-box');
+    const plausResultBadge = document.getElementById('plaus-result-badge');
+    const plausResultDesc = document.getElementById('plausibility-result');
+    if (plausResultBox && plausResultBadge && plausResultDesc) {
+        if (plausibility.status === 'VERIFIED_FAULT') {
+            plausResultBox.className = 'rounded-lg border border-red-200 bg-critical-bg p-3';
+            plausResultBadge.className = 'text-[11px] font-bold uppercase tracking-wide text-critical';
+            plausResultDesc.className = 'mt-1 text-xs text-critical';
+        } else if (plausibility.status === 'SENSOR_FAULT') {
+            plausResultBox.className = 'rounded-lg border border-amber-200 bg-warning-bg p-3';
+            plausResultBadge.className = 'text-[11px] font-bold uppercase tracking-wide text-warning';
+            plausResultDesc.className = 'mt-1 text-xs text-warning';
+        } else {
+            plausResultBox.className = 'rounded-lg border border-emerald-200 bg-nominal-bg p-3';
+            plausResultBadge.className = 'text-[11px] font-bold uppercase tracking-wide text-nominal';
+            plausResultDesc.className = 'mt-1 text-xs text-nominal';
+        }
+        plausResultBadge.textContent = plausibility.resultBadge;
+        plausResultDesc.textContent = plausibility.resultDesc;
+    }
+
+    const clampedTemp = Math.max(60, Math.min(120, coolant));
+    const pct = ((clampedTemp - 60) / 60) * 100;
+    const marker = document.getElementById('range-live-marker');
+    const markerPill = document.getElementById('envelope-current-val');
+    const markerColor = rcaResult.sensorFault ? 'bg-amber-600' : (coolant > 98 ? 'bg-red-600' : 'bg-emerald-600');
+    if (marker) {
+        marker.style.left = `${pct.toFixed(1)}%`;
+        marker.className = `absolute top-0 bottom-0 w-0.5 ${markerColor} transition-all duration-300`;
+    }
+    if (markerPill) {
+        markerPill.style.left = `${pct.toFixed(1)}%`;
+        markerPill.textContent = `Live: ${coolant.toFixed(1)}°C`;
+        markerPill.className = `absolute -bottom-7 -translate-x-1/2 rounded ${markerColor} px-2 py-0.5 font-mono tabular-nums text-[10px] font-semibold text-white whitespace-nowrap transition-all duration-300`;
+    }
+
+    const rangeHeadline = document.getElementById('envelope-delta-text');
+    const rangeFooter = document.getElementById('range-status-footer');
+    if (rangeHeadline && rangeFooter) {
+        if (rcaResult.sensorFault) {
+            rangeHeadline.textContent = `${coolant.toFixed(1)}°C Signal Glitch (Suppressed)`;
+            rangeHeadline.className = 'text-right text-sm font-bold text-warning font-mono tabular-nums';
+            rangeFooter.textContent = 'Status: Sensor Harness Anomaly Isolated';
+            rangeFooter.className = 'font-semibold text-warning';
+        } else if (coolant > 98) {
+            rangeHeadline.textContent = `+${delta.toFixed(1)}°C Above Normal (Overheating)`;
+            rangeHeadline.className = 'text-right text-sm font-bold text-critical font-mono tabular-nums';
+            rangeFooter.textContent = 'Status: High Engine Temperature Detected';
+            rangeFooter.className = 'font-semibold text-critical';
+        } else {
+            const eta = rcaResult?.features?.coolantTemp?.timeToCriticalSec;
+            rangeHeadline.textContent = `${delta >= 0 ? '+' : ''}${delta.toFixed(1)}°C Within Normal Band`;
+            rangeHeadline.className = 'text-right text-sm font-bold text-nominal font-mono tabular-nums';
+            rangeFooter.textContent = eta
+                ? `Predictive ETA: ~${eta}s to 105°C threshold`
+                : 'Status: Thermal Envelope Nominal';
+            rangeFooter.className = eta ? 'font-semibold text-warning font-mono tabular-nums' : 'font-semibold text-nominal';
+        }
+    }
+
+    updateRollingTelemetryChart(store.rollingHistory, baseline);
+    setText('chart-legend-coolant', `Live Coolant Temperature (${coolant.toFixed(1)}°C)`);
+    setText('chart-legend-oil', `Engine Oil Pressure (${oilPress.toFixed(1)} PSI)`);
+    setText('chart-buffer-count', `Buffer: ${store.rollingHistory.length} Datapoints · Synchronized`);
+}
+
+function renderCopilotPanel(store, rcaResult, displayedIncident, handlers = {}) {
+    if (!document.getElementById('ai-copilot-card')) return;
+
+    const advice = store._liveCopilotAdvice || buildDeterministicAdvice(
+        { ...store, activeIncident: displayedIncident },
+        rcaResult
+    );
+
+    const modeBadge = document.getElementById('copilot-mode-badge');
+    if (modeBadge) {
+        const isLive = advice.sourceMode === 'LIVE_AI';
+        modeBadge.className = isLive
+            ? 'rounded border border-blue-200 bg-blue-50 px-2 py-0.5 font-mono tabular-nums text-[10px] font-semibold text-accent'
+            : 'rounded border border-emerald-200 bg-nominal-bg px-2 py-0.5 font-mono tabular-nums text-[10px] font-semibold text-nominal';
+        modeBadge.textContent = advice.sourceLabel;
+    }
+
+    setText('copilot-headline', advice.headline);
+    setText('copilot-eta', advice.etaText);
+    setText('copilot-confidence', advice.confidenceLabel);
+    setText('copilot-driver-action', advice.immediateDriverAction);
+
+    const reasonsEl = document.getElementById('copilot-reasons');
+    if (reasonsEl) {
+        reasonsEl.innerHTML = advice.possibleReasons.map((r) => `<li>${r}</li>`).join('');
+    }
+
+    const fixEl = document.getElementById('copilot-fix-steps');
+    if (fixEl) {
+        fixEl.innerHTML = advice.mechanicFixSteps.map((s) => `<li>${s}</li>`).join('');
+    }
+
+    const partsEl = document.getElementById('copilot-parts');
+    if (partsEl) {
+        partsEl.innerHTML = advice.partsAndTools
+            .map((p) => `<span class="rounded border border-borderSubtle bg-surface px-2 py-0.5 font-mono tabular-nums text-[10px] text-textPrimary">${p}</span>`)
+            .join('');
+    }
+
+    setText('copilot-payload-preview', JSON.stringify(advice.sanitizedPayload, null, 2));
+
+    const endpointInput = document.getElementById('copilot-endpoint-input');
+    if (endpointInput && document.activeElement !== endpointInput) {
+        endpointInput.value = store.copilotEndpoint || '';
+    }
+
+    const toggleBtn = document.getElementById('btn-toggle-ai-config');
+    const configPanel = document.getElementById('copilot-config-panel');
+    if (toggleBtn && configPanel && !toggleBtn.dataset.bound) {
+        toggleBtn.dataset.bound = 'true';
+        toggleBtn.addEventListener('click', () => {
+            configPanel.classList.toggle('hidden');
+        });
+    }
+
+    const saveEndpointBtn = document.getElementById('btn-save-ai-endpoint');
+    if (saveEndpointBtn && !saveEndpointBtn.dataset.bound && typeof handlers.onSaveCopilotEndpoint === 'function') {
+        saveEndpointBtn.dataset.bound = 'true';
+        saveEndpointBtn.addEventListener('click', () => {
+            const url = endpointInput ? endpointInput.value : '';
+            handlers.onSaveCopilotEndpoint(url);
+        });
+    }
+
+    const analyzeBtn = document.getElementById('btn-ai-diagnose');
+    if (analyzeBtn && !analyzeBtn.dataset.bound && typeof handlers.onAnalyzeCopilot === 'function') {
+        analyzeBtn.dataset.bound = 'true';
+        analyzeBtn.addEventListener('click', () => {
+            handlers.onAnalyzeCopilot();
+        });
+    }
+}
+
+function renderDiagnosticsScreen(store, rcaResult, handlers = {}) {
+    if (!document.getElementById('blackboxReplayChart')) return;
+
+    const inspectingHistory = store.inspectedHistoryId === 'INC-00';
+    const incident = inspectingHistory ? buildHistoricalInc00() : store.activeIncident;
+    const m = store.latestMetrics;
+    const coolant = m.coolantTemp?.value ?? 88.0;
+    const oilPress = m.oilPressure?.value ?? 38.0;
+    const rpm = m.engineRpm?.value ?? 1480;
+    const radDelta = m.radiatorDelta?.value ?? 14.5;
+
+    const faultPill = document.getElementById('diag-active-fault-pill');
+    if (faultPill) {
+        if (!store.activeIncident || store.activeIncident.severity === 'RESOLVED') {
+            faultPill.className = `inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${getStatusPillClasses('NOMINAL')}`;
+            faultPill.textContent = '● 0 ACTIVE CRITICAL FAULTS';
+        } else if (store.activeIncident.severity === 'WARNING') {
+            faultPill.className = `inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${getStatusPillClasses('WARNING')}`;
+            faultPill.textContent = `● 1 ACTIVE ALERT (${store.activeIncident.id})`;
+        } else {
+            faultPill.className = `inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${getStatusPillClasses('CRITICAL')}`;
+            faultPill.textContent = '● 1 ACTIVE CRITICAL FAULT';
+        }
+    }
+
+    setText('diag-event-count', store.activeIncident ? '2 Events' : '1 Event');
+
+    const activeCard = document.getElementById('diag-active-incident-card');
+    if (activeCard) {
+        const activeInc = store.activeIncident;
+        if (activeInc) {
+            const pillTone = activeInc.severity === 'CRITICAL' ? 'CRITICAL' : (activeInc.severity === 'WARNING' ? 'WARNING' : 'NOMINAL');
+            activeCard.className = `rounded-lg border ${!inspectingHistory ? 'border-blue-300 ring-1 ring-blue-100' : 'border-borderSubtle'} bg-surface p-3 space-y-2 cursor-pointer`;
+            activeCard.innerHTML = `
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-bold text-textPrimary">${activeInc.shortLabel}</span>
+                    <span class="rounded px-1.5 py-0.5 font-mono tabular-nums text-[10px] font-semibold ${getStatusPillClasses(pillTone)}">${activeInc.severity}</span>
+                </div>
+                <p class="font-mono tabular-nums text-[10px] text-textSecondary">Timestamp: ${activeInc.timestamp}</p>
+                <div class="rounded border border-red-200 bg-critical-bg px-2.5 py-1.5 flex items-center justify-between text-[11px] ${activeInc.severity === 'CRITICAL' ? '' : 'hidden'}">
+                    <span class="text-critical font-medium">Safe Window:</span>
+                    <span class="font-mono tabular-nums font-bold text-critical">${activeInc.safeWindowLabel}</span>
+                </div>
+                <div class="flex items-center justify-between text-[11px]">
+                    <span class="text-textSecondary">DD15 Cooling Loop</span>
+                    <span class="font-semibold text-accent">${!inspectingHistory ? 'Inspecting ●' : 'Active Inspect →'}</span>
+                </div>
+            `;
+        } else {
+            activeCard.className = `rounded-lg border ${!inspectingHistory ? 'border-blue-300' : 'border-borderSubtle'} bg-canvas p-3 space-y-1.5 cursor-pointer`;
+            activeCard.innerHTML = `
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold text-textPrimary">Live Telemetry Stream</span>
+                    <span class="rounded px-1.5 py-0.5 font-mono tabular-nums text-[10px] font-semibold ${getStatusPillClasses('NOMINAL')}">● NOMINAL</span>
+                </div>
+                <p class="text-[11px] text-textSecondary">Trigger a scenario from the CAN Generator or freeze a manual snapshot below.</p>
+            `;
+        }
+        if (!activeCard.dataset.bound && typeof handlers.onSelectIncident === 'function') {
+            activeCard.dataset.bound = 'true';
+            activeCard.addEventListener('click', () => handlers.onSelectIncident(null));
+        }
+    }
+
+    const histCard = document.getElementById('diag-history-inc00');
+    if (histCard) {
+        histCard.className = `w-full text-left rounded-lg border ${inspectingHistory ? 'border-blue-300 ring-1 ring-blue-100 bg-surface' : 'border-borderSubtle bg-canvas'} p-3 hover:border-blue-200 transition`;
+        if (!histCard.dataset.bound && typeof handlers.onSelectIncident === 'function') {
+            histCard.dataset.bound = 'true';
+            histCard.addEventListener('click', () => handlers.onSelectIncident('INC-00'));
+        }
+    }
+
+    const subCoolant = document.getElementById('diag-sub-coolant');
+    if (subCoolant) {
+        if (rcaResult.sensorFault) {
+            subCoolant.textContent = '● Sensor Glitch (SPN 110)';
+            subCoolant.className = 'font-mono tabular-nums font-semibold text-warning';
+        } else if (coolant > 102) {
+            subCoolant.textContent = '● Thermal Spike';
+            subCoolant.className = 'font-mono tabular-nums font-semibold text-critical';
+        } else {
+            subCoolant.textContent = `● ${coolant.toFixed(1)}°C (Nominal)`;
+            subCoolant.className = 'font-mono tabular-nums font-semibold text-nominal';
+        }
+    }
+
+    const subOil = document.getElementById('diag-sub-oil');
+    if (subOil) {
+        if (oilPress < 34) {
+            subOil.textContent = `● Boundary Low (${oilPress.toFixed(1)} PSI)`;
+            subOil.className = 'font-mono tabular-nums font-semibold text-warning';
+        } else {
+            subOil.textContent = `● ${oilPress.toFixed(1)} PSI (Nominal)`;
+            subOil.className = 'font-mono tabular-nums font-semibold text-nominal';
+        }
+    }
+
+    const boostPsi = m.boostPressure?.value;
+    const subTurbo = document.getElementById('diag-sub-turbo');
+    if (subTurbo && typeof boostPsi === 'number') {
+        const boostBar = (boostPsi * 0.0689476).toFixed(2);
+        const boostStatus = m.boostPressure.status || 'NOMINAL';
+        subTurbo.textContent = `● ${boostBar} Bar (${boostPsi.toFixed(1)} PSI)`;
+        subTurbo.className = `font-mono tabular-nums font-semibold ${
+            boostStatus === 'CRITICAL' ? 'text-critical' : (boostStatus === 'WARNING' ? 'text-warning' : 'text-nominal')
+        }`;
+    }
+
+    if (incident) {
+        setText('diag-dtc-code', incident.dtc.code);
+        setText('diag-dtc-badge', incident.dtc.badge);
+        setText('diag-dtc-desc', incident.dtc.description);
+        setText('rca-incident-title', incident.title);
+        const sevBadge = document.getElementById('rca-severity-badge');
+        if (sevBadge) {
+            const sevTone = incident.severity === 'CRITICAL' ? 'CRITICAL' : (incident.severity === 'WARNING' ? 'WARNING' : 'NOMINAL');
+            sevBadge.className = `inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${getStatusPillClasses(sevTone)}`;
+            sevBadge.textContent = incident.severityBadge;
+        }
+        setText('rca-safe-window', incident.safeWindowLabel);
+        const trig = incident.triggerTelemetry;
+        setText('rca-trigger-telemetry', `${trig.coolantTemp.toFixed(1)}°C at ${Math.round(trig.engineRpm).toLocaleString()} RPM`);
+        setText('rca-triangulation-conf', incident.triangulationConfidence);
+        setText('rca-confidence', incident.diagnosisConfidence);
+    } else {
+        setText('diag-dtc-code', 'NO ACTIVE DTC');
+        setText('diag-dtc-badge', 'ALL CLEAR');
+        setText('diag-dtc-desc', 'J1939 broadcast clean · Zero active fault codes.');
+        setText('rca-incident-title', 'Nominal Operating Baseline');
+        const sevBadge = document.getElementById('rca-severity-badge');
+        if (sevBadge) {
+            sevBadge.className = `inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${getStatusPillClasses('NOMINAL')}`;
+            sevBadge.textContent = 'NOMINAL: ALL SUBSYSTEMS HEALTHY';
+        }
+        setText('rca-safe-window', 'Full Cruise Authority');
+        setText('rca-trigger-telemetry', `${coolant.toFixed(1)}°C at ${Math.round(rpm).toLocaleString()} RPM`);
+        setText('rca-triangulation-conf', '99.4%');
+        setText('rca-confidence', 'Nominal Baseline');
+    }
+
+    const defaultSteps = [
+        {
+            step: 'STEP 01',
+            time: 'T-60s',
+            title: 'Step 1: Radiator Flow Nominal',
+            detail: `Radiator Core ΔT steady at ${radDelta.toFixed(1)}°C under normal highway cruise.`,
+            meta: 'Circulation: Unrestricted',
+            tone: 'neutral'
+        },
+        {
+            step: 'STEP 02',
+            time: 'T-30s',
+            title: 'Step 2: Thermal Equilibrium',
+            detail: `Coolant jacket holding ${coolant.toFixed(1)}°C at ${Math.round(rpm).toLocaleString()} RPM.`,
+            meta: 'Slope: ±0.1°C/10s (Steady)',
+            tone: 'neutral'
+        },
+        {
+            step: 'STEP 03',
+            time: 'T-0s',
+            title: 'Step 3: Lubrication Verified',
+            detail: `Oil pressure steady at ${oilPress.toFixed(1)} PSI with zero thermal soak.`,
+            meta: 'Status: Continuous Monitoring',
+            tone: 'nominal'
+        }
+    ];
+
+    const steps = incident?.causalTimeline || defaultSteps;
+    [1, 2, 3].forEach((idx) => {
+        const el = document.getElementById(`timeline-step-${idx}`);
+        const data = steps[idx - 1];
+        if (!el || !data) return;
+
+        let boxStyle = 'rounded-lg border border-borderSubtle bg-canvas p-3.5';
+        let titleStyle = 'text-xs font-bold text-textPrimary';
+        let metaStyle = 'mt-2 font-mono tabular-nums text-[10px] text-textSecondary';
+        if (data.tone === 'critical') {
+            boxStyle = 'rounded-lg border border-red-200 bg-critical-bg p-3.5';
+            titleStyle = 'text-xs font-bold text-critical';
+            metaStyle = 'mt-2 font-mono tabular-nums text-[10px] font-semibold text-critical';
+        } else if (data.tone === 'warning') {
+            boxStyle = 'rounded-lg border border-amber-200 bg-warning-bg p-3.5';
+            titleStyle = 'text-xs font-bold text-warning';
+            metaStyle = 'mt-2 font-mono tabular-nums text-[10px] font-semibold text-warning';
+        } else if (data.tone === 'nominal') {
+            boxStyle = 'rounded-lg border border-emerald-200 bg-nominal-bg p-3.5';
+            titleStyle = 'text-xs font-bold text-nominal';
+            metaStyle = 'mt-2 font-mono tabular-nums text-[10px] font-semibold text-nominal';
+        }
+
+        el.className = boxStyle;
+        el.innerHTML = `
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+                <span class="rounded bg-surface border border-borderSubtle px-1.5 py-0.5 font-mono tabular-nums text-[10px] font-semibold text-accent">${data.step}</span>
+                <span class="font-mono tabular-nums text-[10px] text-textSecondary">${data.time}</span>
+            </div>
+            <h3 class="${titleStyle}">${data.title}</h3>
+            <p class="mt-1 text-xs text-textSecondary">${data.detail}</p>
+            <div class="${metaStyle}">${data.meta}</div>
+        `;
+    });
+
+    const causesContainer = document.getElementById('rca-causes-list');
+    if (causesContainer) {
+        const causes = incident?.rankedCauses || [
+            {
+                name: 'No Fault Hypothesis Active',
+                probability: 100,
+                badge: 'NOMINAL',
+                description: 'Trigger "Thermostat Valve Failure" or "Sensor Wiring Short" in the Test Deck to inspect automated FMEA ranking.',
+                ruledOut: false
+            }
+        ];
+
+        causesContainer.innerHTML = causes.map((cause, index) => {
+            const isPrimary = index === 0 && !cause.ruledOut;
+            const cardClasses = isPrimary
+                ? 'rounded-lg border border-blue-200 bg-blue-50/40 p-3.5'
+                : 'rounded-lg border border-borderSubtle bg-canvas p-3.5';
+            const barColor = cause.ruledOut ? 'bg-slate-300' : (isPrimary ? 'bg-accent' : 'bg-slate-500');
+            const badgeClasses = cause.ruledOut
+                ? 'rounded border border-borderSubtle bg-surface px-2 py-0.5 font-mono tabular-nums text-[10px] font-semibold text-textSecondary'
+                : (isPrimary
+                    ? 'rounded border border-blue-200 bg-blue-100/70 px-2 py-0.5 font-mono tabular-nums text-[10px] font-semibold text-accent'
+                    : 'rounded border border-borderSubtle bg-surface px-2 py-0.5 font-mono tabular-nums text-[10px] font-semibold text-textSecondary');
+
+            return `
+                <div class="${cardClasses}">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0 flex-1">
+                            <span class="font-mono tabular-nums text-sm font-bold ${isPrimary ? 'text-accent' : 'text-textSecondary'}">${cause.probability}%</span>
+                            <span class="text-xs font-bold ${cause.ruledOut ? 'text-textSecondary' : 'text-textPrimary'}">${cause.name}</span>
+                            <span class="${badgeClasses}">${cause.badge}</span>
+                        </div>
+                        <div class="w-28 h-2 rounded-full bg-slate-200 overflow-hidden shrink-0">
+                            <div class="h-full rounded-full ${barColor}" style="width: ${cause.probability}%;"></div>
+                        </div>
+                    </div>
+                    <p class="mt-1.5 text-xs text-textSecondary">${cause.description}</p>
+                </div>
+            `;
+        }).join('');
+    }
+
+    const replayFrames = incident?.frozenBuffer?.length ? incident.frozenBuffer : store.rollingHistory;
+    renderBlackboxReplay(replayFrames, store.replayCursorOffset, handlers.onCursorChange);
+    renderCopilotPanel(store, rcaResult, incident, handlers);
+
+    const freezeBtn = document.getElementById('btn-freeze-snapshot');
+    if (freezeBtn && !freezeBtn.dataset.bound && typeof handlers.onFreezeSnapshot === 'function') {
+        freezeBtn.dataset.bound = 'true';
+        freezeBtn.addEventListener('click', handlers.onFreezeSnapshot);
+    }
+
+    const exportBtn = document.getElementById('btn-export-snapshot');
+    if (exportBtn && !exportBtn.dataset.bound && typeof handlers.onExportSnapshot === 'function') {
+        exportBtn.dataset.bound = 'true';
+        exportBtn.addEventListener('click', handlers.onExportSnapshot);
+    }
+}
+
+function renderLifecycleScreen(store) {
+    if (!document.getElementById('cost-breakdown')) return;
+
+    const incident = store.activeIncident;
+    const lifecycle = incident?.lifecycle || buildNominalLifecycle();
+
+    setText('lifecycle-active-context', lifecycle.contextLabel);
+    setText('limp-safe-window', lifecycle.safeBanner);
+
+    const applyRulCard = (hoursId, barId, cardData) => {
+        setText(hoursId, cardData.hours);
+        const bar = document.getElementById(barId);
+        if (bar) {
+            const barColor = cardData.tone === 'CRITICAL'
+                ? 'bg-red-600'
+                : (cardData.tone === 'WARNING' ? 'bg-amber-500' : 'bg-emerald-600');
+            bar.style.width = `${cardData.pct}%`;
+            bar.className = `h-full rounded-full ${barColor} transition-all duration-300`;
+        }
+    };
+
+    applyRulCard('rul-thermostat-hours', 'rul-thermostat-bar', lifecycle.rulCards.thermostat);
+    applyRulCard('rul-waterpump-hours', 'rul-waterpump-bar', lifecycle.rulCards.waterpump);
+    applyRulCard('rul-oil-hours', 'rul-oil-bar', lifecycle.rulCards.oil);
+
+    setText('cost-preventive', lifecycle.preventiveCost);
+    setText('cost-preventive-desc', lifecycle.preventiveDesc);
+
+    const breakdownEl = document.getElementById('cost-breakdown');
+    if (breakdownEl) {
+        const rowsHtml = lifecycle.breakdownItems.map((item) => `
+            <div class="flex items-center justify-between gap-4 rounded-lg border border-borderSubtle bg-canvas px-3.5 py-2.5">
+                <div>
+                    <div class="text-xs font-semibold text-textPrimary">${item.label}</div>
+                    <div class="text-[11px] text-textSecondary">${item.note}</div>
+                </div>
+                <span class="font-mono tabular-nums text-sm font-bold ${item.cost > 0 ? 'text-critical' : 'text-nominal'}">$${item.cost.toLocaleString()}</span>
+            </div>
+        `).join('');
+
+        breakdownEl.innerHTML = `
+            <div class="space-y-2.5">${rowsHtml}</div>
+            <div class="mt-4 pt-3 border-t border-borderSubtle flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <div class="text-[11px] font-semibold uppercase tracking-wider text-textSecondary">Total Unplanned Exposure</div>
+                    <div class="font-mono tabular-nums text-2xl font-bold ${lifecycle.totalBreakdownCost > 0 ? 'text-critical' : 'text-textPrimary'}">$${lifecycle.totalBreakdownCost.toLocaleString()}</div>
+                </div>
+                <div class="rounded-lg border border-emerald-200 bg-nominal-bg px-3.5 py-2 text-right">
+                    <div class="text-[10px] font-semibold uppercase tracking-wider text-nominal">Estimated Net Cost Avoidance</div>
+                    <div class="font-mono tabular-nums text-lg font-bold text-nominal">$${lifecycle.netSavings.toLocaleString()} Saved</div>
+                </div>
+            </div>
+        `;
+    }
+}
+
+export function renderAllViews(store, plausibility, health, rcaResult, handlers = {}) {
+    renderHeaderAndSidebar(store, health);
+    renderTwinScreen(store, plausibility, health, rcaResult, handlers);
+    renderDiagnosticsScreen(store, rcaResult, handlers);
+    renderLifecycleScreen(store);
+}

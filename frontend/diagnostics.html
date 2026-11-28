@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PulseFleet · Diagnostic Studio &amp; RCA</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace']
+                    },
+                    colors: {
+                        canvas: '#F8FAFC',
+                        surface: '#FFFFFF',
+                        borderSubtle: '#E2E8F0',
+                        textPrimary: '#0F172A',
+                        textSecondary: '#64748B',
+                        accent: '#2563EB',
+                        nominal: {
+                            DEFAULT: '#047857',
+                            bg: '#ECFDF5'
+                        },
+                        warning: {
+                            DEFAULT: '#B45309',
+                            bg: '#FFFBEB'
+                        },
+                        critical: {
+                            DEFAULT: '#B91C1C',
+                            bg: '#FEF2F2'
+                        }
+                    }
+                }
+            }
+        };
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body class="bg-canvas text-textPrimary font-sans antialiased">
+    <div class="min-h-screen flex flex-col lg:flex-row">
+        <!-- Sidebar -->
+        <aside class="w-full lg:w-60 shrink-0 bg-surface border-b lg:border-b-0 lg:border-r border-borderSubtle flex flex-col justify-between">
+            <div>
+                <div class="h-14 px-4 border-b border-borderSubtle flex items-center justify-between">
+                    <span class="text-sm font-bold tracking-tight text-textPrimary">PULSEFLEET</span>
+                    <span class="rounded border border-borderSubtle bg-canvas px-1.5 py-0.5 font-mono tabular-nums text-[10px] font-semibold text-textSecondary">CORE v1.0</span>
+                </div>
+
+                <div class="px-3 py-4">
+                    <div class="px-2.5 pb-2 text-[10px] font-semibold uppercase tracking-wider text-textSecondary">Console Modules</div>
+                    <nav class="space-y-1">
+                        <a href="twin.html" class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-textSecondary hover:bg-canvas hover:text-textPrimary transition">
+                            <svg class="h-4 w-4 text-textSecondary shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                            </svg>
+                            <span>Digital Twin &amp; Telemetry</span>
+                        </a>
+                        <a href="diagnostics.html" class="flex items-center gap-2.5 rounded-lg border border-blue-200 bg-blue-50/80 px-3 py-2 text-xs font-semibold text-accent">
+                            <svg class="h-4 w-4 text-accent shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1010.5 18a7.5 7.5 0 006.15-3.35z" />
+                            </svg>
+                            <span>Diagnostic Studio &amp; RCA</span>
+                        </a>
+                        <a href="lifecycle.html" class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-textSecondary hover:bg-canvas hover:text-textPrimary transition">
+                            <svg class="h-4 w-4 text-textSecondary shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M3 17l6-6 4 4 8-8m0 0h-5m5 0v5" />
+                            </svg>
+                            <span>Predictive Lifecycle</span>
+                        </a>
+                    </nav>
+                </div>
+            </div>
+
+            <div class="hidden lg:block p-3 border-t border-borderSubtle">
+                <div class="flex items-center justify-between rounded-lg border border-borderSubtle bg-canvas px-2.5 py-1.5 font-mono tabular-nums text-[10px]">
+                    <span class="flex items-center gap-1.5 font-semibold text-textPrimary">
+                        <span id="sidebar-stream-dot" class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+                        <span id="sidebar-stream-label">STREAM: ACTIVE</span>
+                    </span>
+                    <span id="sidebar-latency" class="text-textSecondary">34ms</span>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Workspace -->
+        <div class="flex-1 flex flex-col min-w-0">
+            <!-- Top Header Bar -->
+            <header class="h-auto min-h-14 bg-surface border-b border-borderSubtle px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-3">
+                <div class="inline-flex items-center gap-3 rounded-lg border border-borderSubtle bg-canvas px-3 py-1.5 text-xs">
+                    <svg class="h-4 w-4 text-textSecondary shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M8 17h.01M16 17h.01M3 11l1-6h11l1 6m-13 0h13m0 0h3l2 3v3h-2m-15 0H3v-6" />
+                    </svg>
+                    <span id="hdr-vehicle-id" class="font-mono tabular-nums font-bold text-textPrimary">VIN-8820</span>
+                    <span class="text-slate-300">|</span>
+                    <span id="hdr-vehicle-model" class="font-medium text-textPrimary">Freightliner Cascadia 126</span>
+                    <span class="text-slate-300">|</span>
+                    <span id="hdr-vehicle-engine" class="font-mono tabular-nums text-textSecondary">Detroit DD15</span>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <div class="inline-flex items-center gap-1.5 rounded-md border border-borderSubtle bg-canvas px-2.5 py-1 font-mono tabular-nums text-xs text-textSecondary">
+                        <span>INGEST:</span>
+                        <span id="hdr-ingest-hz" class="font-semibold text-textPrimary">48 Hz</span>
+                    </div>
+
+                    <div id="hdr-health-pill" class="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-nominal-bg px-3 py-1 font-mono tabular-nums text-xs font-medium text-nominal">
+                        <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
+                        Health: 99/100 · Nominal
+                    </div>
+
+                    <div class="h-8 w-8 rounded-full border border-blue-200 bg-blue-50 flex items-center justify-center text-accent">
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.5 20.25a8.25 8.25 0 0115 0" />
+                        </svg>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Sub-Toolbar -->
+            <div class="bg-surface border-b border-borderSubtle px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2.5 text-xs">
+                    <span class="font-mono tabular-nums text-[11px] font-semibold uppercase tracking-wider text-textSecondary">Diagnostic Studio /</span>
+                    <span class="font-semibold text-textPrimary">Root Cause Analysis (RCA)</span>
+                    <span class="rounded border border-borderSubtle bg-canvas px-2 py-0.5 font-mono tabular-nums text-[10px] text-textSecondary">SESSION: RCA-9941</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span id="diag-active-fault-pill" class="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-nominal-bg px-2.5 py-0.5 text-[11px] font-semibold text-nominal">● 0 ACTIVE CRITICAL FAULTS</span>
+                    <span class="rounded-full border border-borderSubtle bg-canvas px-2.5 py-0.5 text-[11px] font-medium text-textSecondary">Diagnostic Engine: Active</span>
+                </div>
+            </div>
+
+            <!-- Main Diagnostic 2-Column Content -->
+            <main class="flex-1 p-4 sm:p-6 pb-24">
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                    <!-- Left Rail -->
+                    <div class="lg:col-span-4 space-y-4">
+                        <div class="bg-surface rounded-lg border border-borderSubtle p-4 space-y-3">
+                            <div class="flex items-center justify-between">
+                                <span class="text-[11px] font-semibold uppercase tracking-wider text-textSecondary">Recorded Incidents</span>
+                                <span id="diag-event-count" class="rounded bg-canvas border border-borderSubtle px-2 py-0.5 font-mono tabular-nums text-[10px] font-medium text-textSecondary">1 Event</span>
+                            </div>
+
+                            <div id="diag-active-incident-card" class="rounded-lg border border-borderSubtle bg-canvas p-3 cursor-pointer"></div>
+
+                            <!-- Historical Resolved Incident (Clickable) -->
+                            <button id="diag-history-inc00" type="button" class="w-full text-left rounded-lg border border-borderSubtle bg-canvas p-3 hover:border-blue-200 transition">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs font-semibold text-textPrimary">INC-00 · Cold Start Transient</span>
+                                    <span class="rounded border border-emerald-200 bg-nominal-bg px-1.5 py-0.5 font-mono tabular-nums text-[10px] font-semibold text-nominal">● RESOLVED</span>
+                                </div>
+                                <p class="mt-0.5 font-mono tabular-nums text-[10px] text-textSecondary">Timestamp: 08:14:08 UTC</p>
+                                <div class="mt-2 flex items-center justify-between text-[11px]">
+                                    <span class="text-textSecondary">Cylinder #3 Glow Plug</span>
+                                    <span class="rounded border border-borderSubtle bg-surface px-1.5 py-0.5 font-mono tabular-nums text-[10px] text-textSecondary">Inspect History →</span>
+                                </div>
+                            </button>
+
+                            <button id="btn-freeze-snapshot" type="button" class="w-full rounded-lg border border-borderSubtle bg-surface px-3 py-2 text-xs font-medium text-textPrimary hover:bg-canvas transition">
+                                + Freeze Manual Telemetry Snapshot
+                            </button>
+                        </div>
+
+                        <!-- Telemetry Retention -->
+                        <div class="bg-surface rounded-lg border border-borderSubtle p-4">
+                            <div class="flex items-center justify-between">
+                                <span class="text-[11px] font-semibold uppercase tracking-wider text-textSecondary">Telemetry Retention</span>
+                                <span class="font-mono tabular-nums text-[10px] font-semibold text-accent">60S BLACKBOX</span>
+                            </div>
+                            <p class="mt-2 text-xs text-textSecondary">Continuous rolling ring buffer cached: <span class="font-mono tabular-nums font-semibold text-textPrimary">60.00s</span> prior to fail trigger.</p>
+                        </div>
+
+                        <!-- Subsystem Status -->
+                        <div class="bg-surface rounded-lg border border-borderSubtle p-4 space-y-2.5">
+                            <div class="text-[11px] font-semibold uppercase tracking-wider text-textSecondary">Subsystem Status</div>
+                            <div class="flex items-center justify-between rounded-lg border border-borderSubtle bg-canvas px-3 py-2 text-xs">
+                                <span class="text-textSecondary">Coolant Circuit</span>
+                                <span id="diag-sub-coolant" class="font-mono tabular-nums font-semibold text-nominal">● 88.0°C (Nominal)</span>
+                            </div>
+                            <div class="flex items-center justify-between rounded-lg border border-borderSubtle bg-canvas px-3 py-2 text-xs">
+                                <span class="text-textSecondary">Oil Pressure Loop</span>
+                                <span id="diag-sub-oil" class="font-mono tabular-nums font-semibold text-nominal">● 38.0 PSI (Nominal)</span>
+                            </div>
+                            <div class="flex items-center justify-between rounded-lg border border-borderSubtle bg-canvas px-3 py-2 text-xs">
+                                <span class="text-textSecondary">Turbocharger Intake</span>
+                                <span id="diag-sub-turbo" class="font-mono tabular-nums font-semibold text-nominal">● 1.28 Bar (18.5 PSI)</span>
+                            </div>
+                        </div>
+
+                        <!-- Active Diagnostic Code (CAN) -->
+                        <div class="bg-surface rounded-lg border border-borderSubtle p-4">
+                            <div class="text-[11px] font-semibold uppercase tracking-wider text-textSecondary mb-2">Active Diagnostic Code (CAN)</div>
+                            <div class="rounded-lg border border-borderSubtle bg-canvas p-3">
+                                <div class="flex items-center justify-between">
+                                    <span id="diag-dtc-code" class="font-mono tabular-nums text-xs font-bold text-textPrimary">NO ACTIVE DTC</span>
+                                    <span id="diag-dtc-badge" class="rounded border border-borderSubtle bg-surface px-1.5 py-0.5 font-mono tabular-nums text-[10px] font-semibold text-textSecondary">ALL CLEAR</span>
+                                </div>
+                                <p id="diag-dtc-desc" class="mt-1.5 text-[11px] text-textSecondary">J1939 broadcast clean · Zero active fault codes.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right Main Diagnostic Workspace -->
+                    <div class="lg:col-span-8 space-y-4">
+                        <!-- Incident Summary Hero Card -->
+                        <div class="bg-surface rounded-lg border border-borderSubtle p-5">
+                            <div class="flex flex-wrap items-start justify-between gap-4">
+                                <div class="space-y-2">
+                                    <h1 id="rca-incident-title" class="text-xl font-bold tracking-tight text-textPrimary">Nominal Operating Baseline</h1>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <span id="rca-severity-badge" class="inline-flex items-center rounded-full border border-emerald-200 bg-nominal-bg px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-nominal">NOMINAL: ALL SUBSYSTEMS HEALTHY</span>
+                                    </div>
+                                    <div class="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-warning-bg px-3 py-1.5 text-xs font-medium text-warning">
+                                        <span>Safe Drive Time Remaining:</span>
+                                        <span id="rca-safe-window" class="font-mono tabular-nums font-bold">Full Cruise Authority</span>
+                                    </div>
+                                </div>
+
+                                <div class="flex flex-wrap items-center gap-2.5">
+                                    <button id="btn-export-snapshot" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-borderSubtle bg-surface px-3 py-2 text-xs font-semibold text-textPrimary hover:bg-canvas transition">
+                                        Export JSON Snapshot
+                                    </button>
+                                    <a href="lifecycle.html" class="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition">
+                                        Proceed to Mitigation Plan →
+                                    </a>
+                                </div>
+                            </div>
+
+                            <div class="mt-4 pt-3 border-t border-borderSubtle grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                                <div>
+                                    <div class="font-mono tabular-nums text-[10px] uppercase text-textSecondary">Vehicle</div>
+                                    <div class="font-mono tabular-nums font-semibold text-textPrimary">VIN-8820</div>
+                                </div>
+                                <div>
+                                    <div class="font-mono tabular-nums text-[10px] uppercase text-textSecondary">Engine</div>
+                                    <div class="font-mono tabular-nums font-semibold text-textPrimary">Detroit DD15 Gen 5</div>
+                                </div>
+                                <div>
+                                    <div class="font-mono tabular-nums text-[10px] uppercase text-textSecondary">Trigger Telemetry</div>
+                                    <div id="rca-trigger-telemetry" class="font-mono tabular-nums font-semibold text-textPrimary">88.0°C at 1,480 RPM</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Failure Timeline + Likely Causes Card -->
+                        <div class="bg-surface rounded-lg border border-borderSubtle p-5 space-y-5">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <h2 class="text-sm font-bold text-textPrimary">What Happened (Failure Timeline)</h2>
+                                    <p class="text-xs text-textSecondary">Reconstructed from sensor data leading up to the alert.</p>
+                                </div>
+                                <span class="rounded border border-borderSubtle bg-canvas px-2.5 py-1 font-mono tabular-nums text-[10px] font-semibold text-textPrimary">
+                                    TRIANGULATION CONFIDENCE: <span id="rca-triangulation-conf">99.4%</span>
+                                </span>
+                            </div>
+
+                            <!-- 3-Step Causality Grid -->
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                <div id="timeline-step-1" class="rounded-lg border border-borderSubtle bg-canvas p-3.5"></div>
+                                <div id="timeline-step-2" class="rounded-lg border border-borderSubtle bg-canvas p-3.5"></div>
+                                <div id="timeline-step-3" class="rounded-lg border border-borderSubtle bg-canvas p-3.5"></div>
+                            </div>
+
+                            <!-- Likely Causes & Diagnosis -->
+                            <div class="pt-2 border-t border-borderSubtle space-y-3">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-[11px] font-semibold uppercase tracking-wider text-textSecondary">Likely Causes &amp; Diagnosis</span>
+                                    <span class="text-xs text-textSecondary">Diagnosis Confidence: <span id="rca-confidence" class="font-semibold text-textPrimary">Nominal Baseline</span></span>
+                                </div>
+                                <div id="rca-causes-list" class="space-y-2.5"></div>
+                            </div>
+                        </div>
+
+                        <!-- Diagnostic Copilot & Repair Advisor (Deterministic Fallback + Optional Backend Proxy) -->
+                        <div id="ai-copilot-card" class="bg-surface rounded-lg border border-borderSubtle p-5 space-y-4">
+                            <div class="flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <h2 class="text-sm font-bold text-textPrimary">Diagnostic Copilot &amp; Repair Advisor</h2>
+                                        <span id="copilot-mode-badge" class="rounded border border-emerald-200 bg-nominal-bg px-2 py-0.5 font-mono tabular-nums text-[10px] font-semibold text-nominal">Deterministic FMEA Engine (Zero-Key Fallback)</span>
+                                    </div>
+                                    <p class="mt-0.5 text-xs text-textSecondary">Synthesizes root causes, driver directives, and repair checklists from live CAN features — zero API keys in browser.</p>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <button id="btn-toggle-ai-config" type="button" class="rounded-lg border border-borderSubtle bg-canvas px-2.5 py-1.5 font-mono tabular-nums text-[11px] font-medium text-textSecondary hover:text-textPrimary">Proxy Endpoint</button>
+                                    <button id="btn-ai-diagnose" type="button" class="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 transition">Refresh Fix Plan</button>
+                                </div>
+                            </div>
+
+                            <!-- Optional Proxy Endpoint Config (No API key input; server holds keys in env vars) -->
+                            <div id="copilot-config-panel" class="hidden rounded-lg border border-borderSubtle bg-canvas p-3 space-y-2">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <label for="copilot-endpoint-input" class="font-mono tabular-nums text-[11px] font-semibold text-textPrimary">Optional Backend Proxy URL (e.g., /api/diagnose)</label>
+                                    <span class="font-mono tabular-nums text-[10px] text-textSecondary">Leave blank for standalone deterministic fallback</span>
+                                </div>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <input id="copilot-endpoint-input" type="text" placeholder="http://127.0.0.1:8081/api/diagnose" class="flex-1 min-w-[220px] rounded-md border border-borderSubtle bg-surface px-2.5 py-1.5 font-mono tabular-nums text-xs text-textPrimary focus:outline-none focus:border-accent" />
+                                    <button id="btn-save-ai-endpoint" type="button" class="rounded-md border border-borderSubtle bg-surface px-3 py-1.5 text-xs font-semibold text-textPrimary hover:bg-slate-100">Apply</button>
+                                </div>
+                            </div>
+
+                            <!-- Headline + Predictive ETA -->
+                            <div class="rounded-lg border border-borderSubtle bg-canvas p-3.5 flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                    <div id="copilot-headline" class="text-xs font-bold text-textPrimary">All Powertrain, Thermal, Lubrication &amp; Electrical Channels Nominal</div>
+                                    <div id="copilot-eta" class="mt-0.5 font-mono tabular-nums text-[11px] text-textSecondary">All active telemetry channels stable</div>
+                                </div>
+                                <span id="copilot-confidence" class="rounded border border-blue-200 bg-blue-50 px-2 py-0.5 font-mono tabular-nums text-[10px] font-semibold text-accent">99% Baseline Verified</span>
+                            </div>
+
+                            <!-- Possible Reasons + Repair Steps -->
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div class="rounded-lg border border-borderSubtle bg-canvas p-3.5 space-y-2">
+                                    <div class="text-[11px] font-semibold uppercase tracking-wider text-textSecondary">Possible Reasons &amp; Evidence</div>
+                                    <ul id="copilot-reasons" class="space-y-1.5 text-xs text-textPrimary list-disc pl-4"></ul>
+                                </div>
+                                <div class="rounded-lg border border-borderSubtle bg-canvas p-3.5 space-y-2">
+                                    <div class="text-[11px] font-semibold uppercase tracking-wider text-textSecondary">Recommended Fix Steps</div>
+                                    <ol id="copilot-fix-steps" class="space-y-1.5 text-xs text-textPrimary list-decimal pl-4"></ol>
+                                </div>
+                            </div>
+
+                            <!-- Driver Directive + Parts -->
+                            <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+                                <div class="md:col-span-7 rounded-lg border border-amber-200 bg-warning-bg p-3">
+                                    <div class="text-[10px] font-bold uppercase tracking-wider text-warning">Immediate Driver / Dispatch Directive</div>
+                                    <p id="copilot-driver-action" class="mt-1 text-xs text-textPrimary"></p>
+                                </div>
+                                <div class="md:col-span-5 rounded-lg border border-borderSubtle bg-canvas p-3">
+                                    <div class="text-[10px] font-bold uppercase tracking-wider text-textSecondary">Parts &amp; Tools Checklist</div>
+                                    <div id="copilot-parts" class="mt-1.5 flex flex-wrap gap-1.5"></div>
+                                </div>
+                            </div>
+
+                            <details class="rounded-lg border border-borderSubtle bg-canvas px-3 py-2 text-xs">
+                                <summary class="cursor-pointer font-mono tabular-nums text-[11px] font-semibold text-textSecondary">Inspect Sanitized Telemetry Context (Zero PII / Zero Keys)</summary>
+                                <pre id="copilot-payload-preview" class="mt-2 overflow-x-auto font-mono tabular-nums text-[11px] text-textPrimary"></pre>
+                            </details>
+                        </div>
+
+                        <!-- 60-Second Replay Card -->
+                        <div class="bg-surface rounded-lg border border-borderSubtle p-5 space-y-4">
+                            <div class="flex flex-wrap items-center justify-between gap-3">
+                                <div class="flex items-center gap-2">
+                                    <button id="replay-play-btn" type="button" data-playing="false" class="h-8 w-8 rounded-lg border border-borderSubtle bg-canvas text-xs font-bold text-textPrimary hover:bg-slate-100 flex items-center justify-center">▶</button>
+                                    <div class="flex items-center gap-1">
+                                        <button type="button" data-replay-speed="0.5" class="px-2 py-0.5 text-[11px] font-mono tabular-nums rounded border border-borderSubtle text-textSecondary bg-surface hover:bg-canvas">0.5x</button>
+                                        <button type="button" data-replay-speed="1.0" class="px-2 py-0.5 text-[11px] font-mono tabular-nums rounded border border-blue-200 text-accent bg-blue-50 font-semibold">1.0x</button>
+                                        <button type="button" data-replay-speed="2.0" class="px-2 py-0.5 text-[11px] font-mono tabular-nums rounded border border-borderSubtle text-textSecondary bg-surface hover:bg-canvas">2.0x</button>
+                                    </div>
+                                    <span class="ml-1 text-xs font-semibold text-textPrimary">60-Second Replay (Leading Up to Fault)</span>
+                                </div>
+
+                                <div class="flex flex-wrap items-center gap-2 rounded-lg border border-borderSubtle bg-canvas px-3 py-1.5 font-mono tabular-nums text-[11px]">
+                                    <span id="replay-pill-time" class="font-bold text-accent">T0s</span>
+                                    <span class="text-slate-300">|</span>
+                                    <span id="replay-pill-coolant" class="text-textPrimary font-semibold">88.0°C Coolant</span>
+                                    <span class="text-slate-300">|</span>
+                                    <span id="replay-pill-oil" class="text-textSecondary">38.0 PSI Oil</span>
+                                    <span class="text-slate-300">|</span>
+                                    <span id="replay-pill-rpm" class="text-textSecondary">1,480 RPM</span>
+                                </div>
+                            </div>
+
+                            <div class="relative h-52 w-full">
+                                <canvas id="blackboxReplayChart"></canvas>
+                            </div>
+
+                            <!-- Scrubber Range Control -->
+                            <div class="space-y-1.5">
+                                <input id="blackbox-scrubber" type="range" min="-60" max="0" value="0" class="w-full pf-scrubber cursor-pointer" />
+                                <div class="flex items-center justify-between font-mono tabular-nums text-[10px] text-textSecondary">
+                                    <span>-60s</span>
+                                    <span>-50s</span>
+                                    <span>-40s</span>
+                                    <span>-30s</span>
+                                    <span>-20s</span>
+                                    <span>-10s</span>
+                                    <span class="font-semibold text-critical">0s (Fault Trigger)</span>
+                                </div>
+                            </div>
+
+                            <!-- Bottom Cursor Readout Tiles -->
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+                                <div class="rounded-lg border border-borderSubtle bg-canvas p-3">
+                                    <div class="text-[11px] text-textSecondary">Coolant Temp (Jacket)</div>
+                                    <div id="replay-tile-coolant" class="mt-1 font-mono tabular-nums text-base font-bold text-textPrimary">88.0 °C</div>
+                                    <div id="replay-tile-coolant-delta" class="mt-0.5 font-mono tabular-nums text-[10px] text-textSecondary">+0.0°C/s delta</div>
+                                </div>
+                                <div class="rounded-lg border border-borderSubtle bg-canvas p-3">
+                                    <div class="text-[11px] text-textSecondary">Engine Oil Pressure</div>
+                                    <div id="replay-tile-oil" class="mt-1 font-mono tabular-nums text-base font-bold text-textPrimary">38.0 PSI</div>
+                                    <div id="replay-tile-oil-drift" class="mt-0.5 font-mono tabular-nums text-[10px] text-textSecondary">0.0 PSI drift</div>
+                                </div>
+                                <div class="rounded-lg border border-borderSubtle bg-canvas p-3">
+                                    <div class="text-[11px] text-textSecondary">Engine Crank Speed</div>
+                                    <div id="replay-tile-rpm" class="mt-1 font-mono tabular-nums text-base font-bold text-textPrimary">1,480 RPM</div>
+                                    <div class="mt-0.5 font-mono tabular-nums text-[10px] text-textSecondary">Governor Fixed</div>
+                                </div>
+                                <div class="rounded-lg border border-borderSubtle bg-canvas p-3">
+                                    <div class="text-[11px] text-textSecondary">Coolant Core ΔT</div>
+                                    <div id="replay-tile-rad-dt" class="mt-1 font-mono tabular-nums text-base font-bold text-textPrimary">14.5 °C</div>
+                                    <div id="replay-tile-rad-state" class="mt-0.5 font-mono tabular-nums text-[10px] font-semibold text-nominal">Radiator Flow: Nominal</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script type="module" src="./js/mockStream.js"></script>
+</body>
+</html>

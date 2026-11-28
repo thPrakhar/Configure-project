@@ -1,0 +1,56 @@
+:root {
+    --pf-canvas: #F8FAFC;
+    --pf-surface: #FFFFFF;
+    --pf-border-subtle: #E2E8F0;
+    --pf-text-primary: #0F172A;
+    --pf-text-secondary: #64748B;
+    --pf-accent: #2563EB;
+    --pf-nominal: #047857;
+    --pf-nominal-bg: #ECFDF5;
+    --pf-warning: #B45309;
+    --pf-warning-bg: #FFFBEB;
+    --pf-critical: #B91C1C;
+    --pf-critical-bg: #FEF2F2;
+}
+
+html,
+body {
+    background-color: var(--pf-canvas);
+    color: var(--pf-text-primary);
+}
+
+.tabular-nums {
+    font-variant-numeric: tabular-nums;
+}
+
+/* Custom range scrubber track for Diagnostics 60s black-box replay */
+input[type="range"].pf-scrubber {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 6px;
+    border-radius: 9999px;
+    background: #E2E8F0;
+    outline: none;
+}
+
+input[type="range"].pf-scrubber::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 9999px;
+    background: var(--pf-accent);
+    border: 2px solid #FFFFFF;
+    box-shadow: 0 0 0 1px #CBD5E1;
+    cursor: pointer;
+}
+
+input[type="range"].pf-scrubber::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: 9999px;
+    background: var(--pf-accent);
+    border: 2px solid #FFFFFF;
+    box-shadow: 0 0 0 1px #CBD5E1;
+    cursor: pointer;
+}
