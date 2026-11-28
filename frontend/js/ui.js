@@ -574,10 +574,24 @@ function renderTwinScreen(store, plausibility, health, rcaResult, handlers = {})
 function renderCopilotPanel(store, rcaResult, displayedIncident, handlers = {}) {
     if (!document.getElementById('ai-copilot-card')) return;
 
-    const advice = store._liveCopilotAdvice || buildDeterministicAdvice(
-        { ...store, activeIncident: displayedIncident },
-        rcaResult
-    );
+    const hasTelemetry = store.rollingHistory.length > 0;
+    const advice = (!hasTelemetry && !displayedIncident)
+        ? {
+            sourceMode: 'IDLE',
+            sourceLabel: 'Awaiting Telemetry',
+            headline: 'Awaiting Live Telemetry Stream',
+            etaText: 'Connect Condense SSE or click Start Generator to begin live FMEA & AI diagnostics.',
+            confidenceLabel: 'Idle',
+            immediateDriverAction: 'No vehicle telemetry received yet.',
+            possibleReasons: ['No CAN frames or Condense SSE events have arrived in this session.'],
+            mechanicFixSteps: ['Start backend/gateway.py and click Go in the CAN Generator dock, or click Start Generator.'],
+            partsAndTools: ['—'],
+            sanitizedPayload: { status: 'awaiting_telemetry' }
+        }
+        : (store._liveCopilotAdvice || buildDeterministicAdvice(
+            { ...store, activeIncident: displayedIncident },
+            rcaResult
+        ));
 
     const modeBadge = document.getElementById('copilot-mode-badge');
     if (modeBadge) {
@@ -647,7 +661,8 @@ function renderCopilotPanel(store, rcaResult, displayedIncident, handlers = {}) 
 function renderDiagnosticsScreen(store, rcaResult, handlers = {}) {
     if (!document.getElementById('blackboxReplayChart')) return;
 
-    const inspectingHistory = store.inspectedHistoryId === 'INC-00';
+    const hasTelemetry = store.rollingHistory.length > 0;
+    const inspectingHistory = hasTelemetry && store.inspectedHistoryId === 'INC-00';
     const incident = inspectingHistory ? buildHistoricalInc00() : store.activeIncident;
     const m = store.latestMetrics;
     const coolant = m.coolantTemp?.value ?? 88.0;
@@ -657,7 +672,10 @@ function renderDiagnosticsScreen(store, rcaResult, handlers = {}) {
 
     const faultPill = document.getElementById('diag-active-fault-pill');
     if (faultPill) {
-        if (!store.activeIncident || store.activeIncident.severity === 'RESOLVED') {
+        if (!hasTelemetry && !store.activeIncident) {
+            faultPill.className = 'inline-flex items-center gap-1.5 rounded-full border border-borderSubtle bg-canvas px-2.5 py-0.5 text-[11px] font-semibold text-textSecondary';
+            faultPill.textContent = '● AWAITING TELEMETRY';
+        } else if (!store.activeIncident || store.activeIncident.severity === 'RESOLVED') {
             faultPill.className = `inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${getStatusPillClasses('NOMINAL')}`;
             faultPill.textContent = '● 0 ACTIVE CRITICAL FAULTS';
         } else if (store.activeIncident.severity === 'WARNING') {
@@ -669,7 +687,7 @@ function renderDiagnosticsScreen(store, rcaResult, handlers = {}) {
         }
     }
 
-    setText('diag-event-count', store.activeIncident ? '2 Events' : '1 Event');
+    setText('diag-event-count', !hasTelemetry && !store.activeIncident ? '0 Events' : (store.activeIncident ? '2 Events' : '1 Event'));
 
     const activeCard = document.getElementById('diag-active-incident-card');
     if (activeCard) {
@@ -692,6 +710,15 @@ function renderDiagnosticsScreen(store, rcaResult, handlers = {}) {
                     <span class="font-semibold text-accent">${!inspectingHistory ? 'Inspecting ●' : 'Active Inspect →'}</span>
                 </div>
             `;
+        } else if (!hasTelemetry) {
+            activeCard.className = 'rounded-lg border border-borderSubtle bg-canvas p-3 space-y-1.5';
+            activeCard.innerHTML = `
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold text-textSecondary">No Telemetry Stream</span>
+                    <span class="rounded border border-borderSubtle bg-surface px-1.5 py-0.5 font-mono tabular-nums text-[10px] font-semibold text-textSecondary">● IDLE</span>
+                </div>
+                <p class="text-[11px] text-textSecondary">Start backend/gateway.py or click Start Generator to begin streaming.</p>
+            `;
         } else {
             activeCard.className = `rounded-lg border ${!inspectingHistory ? 'border-blue-300' : 'border-borderSubtle'} bg-canvas p-3 space-y-1.5 cursor-pointer`;
             activeCard.innerHTML = `
@@ -710,7 +737,7 @@ function renderDiagnosticsScreen(store, rcaResult, handlers = {}) {
 
     const histCard = document.getElementById('diag-history-inc00');
     if (histCard) {
-        histCard.className = `w-full text-left rounded-lg border ${inspectingHistory ? 'border-blue-300 ring-1 ring-blue-100 bg-surface' : 'border-borderSubtle bg-canvas'} p-3 hover:border-blue-200 transition`;
+        histCard.className = `${hasTelemetry || store.activeIncident ? '' : 'hidden '}w-full text-left rounded-lg border ${inspectingHistory ? 'border-blue-300 ring-1 ring-blue-100 bg-surface' : 'border-borderSubtle bg-canvas'} p-3 hover:border-blue-200 transition`;
         if (!histCard.dataset.bound && typeof handlers.onSelectIncident === 'function') {
             histCard.dataset.bound = 'true';
             histCard.addEventListener('click', () => handlers.onSelectIncident('INC-00'));
@@ -719,7 +746,10 @@ function renderDiagnosticsScreen(store, rcaResult, handlers = {}) {
 
     const subCoolant = document.getElementById('diag-sub-coolant');
     if (subCoolant) {
-        if (rcaResult.sensorFault) {
+        if (!hasTelemetry) {
+            subCoolant.textContent = '● — (Awaiting data)';
+            subCoolant.className = 'font-mono tabular-nums font-semibold text-textSecondary';
+        } else if (rcaResult.sensorFault) {
             subCoolant.textContent = '● Sensor Glitch (SPN 110)';
             subCoolant.className = 'font-mono tabular-nums font-semibold text-warning';
         } else if (coolant > 102) {
@@ -733,7 +763,10 @@ function renderDiagnosticsScreen(store, rcaResult, handlers = {}) {
 
     const subOil = document.getElementById('diag-sub-oil');
     if (subOil) {
-        if (oilPress < 34) {
+        if (!hasTelemetry) {
+            subOil.textContent = '● — (Awaiting data)';
+            subOil.className = 'font-mono tabular-nums font-semibold text-textSecondary';
+        } else if (oilPress < 34) {
             subOil.textContent = `● Boundary Low (${oilPress.toFixed(1)} PSI)`;
             subOil.className = 'font-mono tabular-nums font-semibold text-warning';
         } else {
@@ -744,13 +777,18 @@ function renderDiagnosticsScreen(store, rcaResult, handlers = {}) {
 
     const boostPsi = m.boostPressure?.value;
     const subTurbo = document.getElementById('diag-sub-turbo');
-    if (subTurbo && typeof boostPsi === 'number') {
-        const boostBar = (boostPsi * 0.0689476).toFixed(2);
-        const boostStatus = m.boostPressure.status || 'NOMINAL';
-        subTurbo.textContent = `● ${boostBar} Bar (${boostPsi.toFixed(1)} PSI)`;
-        subTurbo.className = `font-mono tabular-nums font-semibold ${
-            boostStatus === 'CRITICAL' ? 'text-critical' : (boostStatus === 'WARNING' ? 'text-warning' : 'text-nominal')
-        }`;
+    if (subTurbo) {
+        if (!hasTelemetry || typeof boostPsi !== 'number') {
+            subTurbo.textContent = '● — (Awaiting data)';
+            subTurbo.className = 'font-mono tabular-nums font-semibold text-textSecondary';
+        } else {
+            const boostBar = (boostPsi * 0.0689476).toFixed(2);
+            const boostStatus = m.boostPressure.status || 'NOMINAL';
+            subTurbo.textContent = `● ${boostBar} Bar (${boostPsi.toFixed(1)} PSI)`;
+            subTurbo.className = `font-mono tabular-nums font-semibold ${
+                boostStatus === 'CRITICAL' ? 'text-critical' : (boostStatus === 'WARNING' ? 'text-warning' : 'text-nominal')
+            }`;
+        }
     }
 
     if (incident) {
@@ -769,6 +807,20 @@ function renderDiagnosticsScreen(store, rcaResult, handlers = {}) {
         setText('rca-trigger-telemetry', `${trig.coolantTemp.toFixed(1)}°C at ${Math.round(trig.engineRpm).toLocaleString()} RPM`);
         setText('rca-triangulation-conf', incident.triangulationConfidence);
         setText('rca-confidence', incident.diagnosisConfidence);
+    } else if (!hasTelemetry) {
+        setText('diag-dtc-code', 'AWAITING STREAM');
+        setText('diag-dtc-badge', 'IDLE');
+        setText('diag-dtc-desc', 'No CAN telemetry received yet · Connect Condense SSE or start the generator.');
+        setText('rca-incident-title', 'Awaiting Vehicle Telemetry');
+        const sevBadge = document.getElementById('rca-severity-badge');
+        if (sevBadge) {
+            sevBadge.className = 'inline-flex items-center rounded-full border border-borderSubtle bg-canvas px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-textSecondary';
+            sevBadge.textContent = 'IDLE: NO STREAM CONNECTED';
+        }
+        setText('rca-safe-window', '—');
+        setText('rca-trigger-telemetry', 'No telemetry yet');
+        setText('rca-triangulation-conf', '—');
+        setText('rca-confidence', 'Awaiting Data');
     } else {
         setText('diag-dtc-code', 'NO ACTIVE DTC');
         setText('diag-dtc-badge', 'ALL CLEAR');
@@ -785,7 +837,32 @@ function renderDiagnosticsScreen(store, rcaResult, handlers = {}) {
         setText('rca-confidence', 'Nominal Baseline');
     }
 
-    const defaultSteps = [
+    const defaultSteps = !hasTelemetry ? [
+        {
+            step: 'STEP 01',
+            time: '—',
+            title: 'Step 1: Awaiting Stream',
+            detail: 'Start backend/gateway.py and click Go in the CAN Generator dock.',
+            meta: 'Status: Disconnected',
+            tone: 'neutral'
+        },
+        {
+            step: 'STEP 02',
+            time: '—',
+            title: 'Step 2: No Sensor Baseline Yet',
+            detail: 'Coolant, oil pressure, boost, and RPM readings will populate on first frame.',
+            meta: 'Buffer: 0 frames',
+            tone: 'neutral'
+        },
+        {
+            step: 'STEP 03',
+            time: '—',
+            title: 'Step 3: FMEA Standby',
+            detail: 'Root-cause ranking activates automatically when live telemetry arrives.',
+            meta: 'Status: Idle',
+            tone: 'neutral'
+        }
+    ] : [
         {
             step: 'STEP 01',
             time: 'T-60s',
@@ -850,13 +927,21 @@ function renderDiagnosticsScreen(store, rcaResult, handlers = {}) {
     const causesContainer = document.getElementById('rca-causes-list');
     if (causesContainer) {
         const causes = incident?.rankedCauses || [
-            {
-                name: 'No Fault Hypothesis Active',
-                probability: 100,
-                badge: 'NOMINAL',
-                description: 'Trigger "Thermostat Valve Failure" or "Sensor Wiring Short" in the Test Deck to inspect automated FMEA ranking.',
-                ruledOut: false
-            }
+            !hasTelemetry
+                ? {
+                    name: 'Awaiting Live Telemetry',
+                    probability: 0,
+                    badge: 'IDLE',
+                    description: 'Connect to Condense SSE (backend/gateway.py) or click Start Generator to evaluate FMEA fault hypotheses.',
+                    ruledOut: false
+                }
+                : {
+                    name: 'No Fault Hypothesis Active',
+                    probability: 100,
+                    badge: 'NOMINAL',
+                    description: 'Trigger "Thermostat Valve Failure" or "Sensor Wiring Short" in the Test Deck to inspect automated FMEA ranking.',
+                    ruledOut: false
+                }
         ];
 
         causesContainer.innerHTML = causes.map((cause, index) => {
