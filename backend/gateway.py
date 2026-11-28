@@ -78,9 +78,20 @@ def kafka_consumer_loop():
         print("ERROR: KAFKA_PASSWORD not set in pulsefleet/.env", flush=True)
         return
 
-    topics = [TOPIC_NORM, TOPIC_INCIDENTS, TOPIC_PRESCRIPTIONS]
+    desired_topics = [TOPIC_NORM, TOPIC_INCIDENTS, TOPIC_PRESCRIPTIONS]
     while True:
         try:
+            probe = KafkaConsumer(
+                bootstrap_servers=[BOOTSTRAP],
+                security_protocol=SECURITY_PROTOCOL,
+                sasl_mechanism=SASL_MECHANISM,
+                sasl_plain_username=USERNAME,
+                sasl_plain_password=PASSWORD,
+            )
+            available = probe.topics()
+            probe.close()
+            topics = [t for t in desired_topics if t in available] or [TOPIC_NORM]
+
             consumer = KafkaConsumer(
                 *topics,
                 bootstrap_servers=[BOOTSTRAP],
@@ -220,7 +231,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
                     except queue.Empty:
                         self.wfile.write(b": keepalive\n\n")
                         self.wfile.flush()
-            except (BrokenPipeError, ConnectionResetError):
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
                 pass
             finally:
                 with subscribers_lock:
