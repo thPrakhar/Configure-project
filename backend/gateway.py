@@ -10,6 +10,7 @@ import os
 import queue
 import threading
 import time
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict
@@ -36,6 +37,8 @@ TOPIC_NORM = os.getenv("TOPIC_TELEMETRY_NORM", "stack-overflowed_telemetry-norma
 TOPIC_INCIDENTS = os.getenv("TOPIC_INCIDENTS", "stack-overflowed_incidents")
 TOPIC_PRESCRIPTIONS = os.getenv("TOPIC_PRESCRIPTIONS", "stack-overflowed_prescriptions")
 GROUP_ID = os.getenv("KAFKA_GATEWAY_GROUP", "stack-overflowed_ui-gateway")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 
 subscribers_lock = threading.Lock()
 subscribers: set[queue.Queue] = set()
@@ -169,6 +172,57 @@ class GatewayHandler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self):
+        if self.path == "/api/diagnose":
+            length = int(self.headers.get("Content-Length", "0"))
+            payload = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+            if not GEMINI_API_KEY:
+                self.send_response(503)
+                self._cors()
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps({"error": "GEMINI_API_KEY not configured; using deterministic fallback"}).encode("utf-8"))
+                return
+            try:
+                prompt = (
+                    "You are a senior commercial vehicle predictive maintenance engineer. "
+                    "Analyze this synthetic CAN telemetry summary (no PII) and return ONLY valid JSON with keys: "
+                    "headline (string), confidenceLabel (string), etaText (string), "
+                    "possibleReasons (array of 2-3 concise strings), immediateDriverAction (string), "
+                    "mechanicFixSteps (array of 2-3 concise strings), partsAndTools (array of strings).\n"
+                    f"Telemetry: {json.dumps(payload)}"
+                )
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}"
+                req = urllib.request.Request(
+                    url,
+                    data=json.dumps({
+                        "contents": [{"parts": [{"text": prompt}]}],
+                        "generationConfig": {"responseMimeType": "application/json"},
+                    }).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=8) as r:
+                    raw_resp = json.loads(r.read().decode("utf-8"))
+                text = raw_resp["candidates"][0]["content"]["parts"][0]["text"]
+                parsed = json.loads(text)
+                parsed["model"] = GEMINI_MODEL
+                resp_bytes = json.dumps(parsed).encode("utf-8")
+                self.send_response(200)
+                self._cors()
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(resp_bytes)))
+                self.end_headers()
+                self.wfile.write(resp_bytes)
+            except Exception as exc:
+                err_bytes = json.dumps({"error": str(exc)}).encode("utf-8")
+                self.send_response(502)
+                self._cors()
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(err_bytes)))
+                self.end_headers()
+                self.wfile.write(err_bytes)
+            return
+
         if self.path == "/api/scenario":
             length = int(self.headers.get("Content-Length", "0"))
             body = json.loads(self.rfile.read(length).decode("utf-8") or "{}")

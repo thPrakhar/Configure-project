@@ -30,7 +30,7 @@ function createInitialState() {
         logCategoryFilter: 'ALL',
         streamSource: 'CONDENSE_SSE',
         condenseStreamUrl: 'http://127.0.0.1:8080/api/stream',
-        copilotEndpoint: '',
+        copilotEndpoint: '/api/diagnose',
         inspectedHistoryId: null,
         latestMetrics: {},
         rollingHistory: [],
