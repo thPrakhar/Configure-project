@@ -75,6 +75,21 @@ export function renderDynamicTelemetryGrid(inputMetrics, rcaResult = null) {
     const metrics = unwrapMetrics(inputMetrics);
     const activeKeys = new Set(Object.keys(metrics));
 
+    if (activeKeys.size === 0) {
+        grid.innerHTML = `
+            <div class="col-span-full bg-surface rounded-lg border border-borderSubtle p-6 text-center">
+                <div class="font-mono tabular-nums text-xs font-semibold text-textSecondary">NO TELEMETRY READING</div>
+                <p class="mt-1 text-xs text-textSecondary">Waiting for live packets from Condense SSE or Local Generator.</p>
+            </div>
+        `;
+        return;
+    }
+
+    // Clear empty-state placeholder if transitioning from 0 sensors to live sensors
+    if (grid.children.length === 1 && !grid.children[0].dataset.metricKey) {
+        grid.innerHTML = '';
+    }
+
     Array.from(grid.children).forEach((child) => {
         const key = child.dataset.metricKey;
         if (key && !activeKeys.has(key)) {
@@ -191,7 +206,7 @@ export function updateSubsystemRibbon(inputMetrics, rcaResult = null) {
                 pillEl.textContent = 'NOT ACTIVE';
             }
             if (subtextEl) {
-                subtextEl.textContent = `No ${lower} sensors in active payload`;
+                subtextEl.textContent = 'No reading';
             }
             continue;
         }
@@ -384,39 +399,95 @@ function renderCanLog(store, handlers = {}) {
 
 function renderHeaderAndSidebar(store, health) {
     const v = store.activeVehicle;
-    setText('sidebar-latency', `${v.latencyMs}ms`);
+    const hasReadings = Object.keys(store.latestMetrics || {}).length > 0;
+    setText('sidebar-latency', hasReadings ? `${v.latencyMs}ms` : '--');
     setText('hdr-vehicle-id', v.id);
     setText('hdr-vehicle-model', v.model);
     setText('hdr-vehicle-engine', v.engineShort);
-    setText('hdr-ingest-hz', `${v.ingestHz} Hz`);
+    setText('hdr-ingest-hz', hasReadings ? `${v.ingestHz} Hz` : '0 Hz');
     setText('rca-vehicle-id', v.id);
     setText('rca-vehicle-engine', v.engine);
 
     const streamDot = document.getElementById('sidebar-stream-dot');
     const streamLabel = document.getElementById('sidebar-stream-label');
     if (streamDot && streamLabel) {
-        streamDot.className = store.streamPaused
-            ? 'h-1.5 w-1.5 rounded-full bg-amber-500'
+        const isIdle = !hasReadings || (store.streamSource === 'SIMULATOR' && store.streamPaused);
+        streamDot.className = isIdle
+            ? 'h-1.5 w-1.5 rounded-full bg-slate-400'
             : 'h-1.5 w-1.5 rounded-full bg-emerald-500';
-        streamLabel.textContent = store.streamPaused ? 'STREAM: STOPPED' : 'STREAM: ACTIVE';
+        streamLabel.textContent = isIdle ? 'STREAM: IDLE' : 'STREAM: ACTIVE';
     }
 
     const healthPill = document.getElementById('hdr-health-pill');
     if (healthPill) {
-        const pillClasses = getStatusPillClasses(health.healthTone);
-        const dotClass = getStatusDotColor(health.healthTone);
-        healthPill.className = `inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium font-mono tabular-nums ${pillClasses}`;
-        healthPill.innerHTML = `<span class="h-2 w-2 rounded-full ${dotClass}"></span>Health: ${health.healthScore}/100 · ${health.healthLabel}`;
+        if (!hasReadings) {
+            healthPill.className = 'inline-flex items-center gap-1.5 rounded-md border border-borderSubtle bg-canvas px-3 py-1 text-xs font-medium font-mono tabular-nums text-textSecondary';
+            healthPill.innerHTML = '<span class="h-2 w-2 rounded-full bg-slate-400"></span>No Reading · Idle';
+        } else {
+            const pillClasses = getStatusPillClasses(health.healthTone);
+            const dotClass = getStatusDotColor(health.healthTone);
+            healthPill.className = `inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium font-mono tabular-nums ${pillClasses}`;
+            healthPill.innerHTML = `<span class="h-2 w-2 rounded-full ${dotClass}"></span>Health: ${health.healthScore}/100 · ${health.healthLabel}`;
+        }
     }
 }
 
 function renderTwinScreen(store, plausibility, health, rcaResult, handlers = {}) {
     if (!document.getElementById('telemetry-grid')) return;
 
-    const m = store.latestMetrics;
+    const m = store.latestMetrics || {};
+    const hasReadings = Object.keys(m).length > 0;
     updateSubsystemRibbon(m, rcaResult);
     renderDynamicTelemetryGrid(m, rcaResult);
     renderCanLog(store, handlers);
+
+    if (!hasReadings) {
+        const plausBadge = document.getElementById('plausibility-badge');
+        if (plausBadge) {
+            plausBadge.className = 'inline-flex items-center gap-1.5 rounded-md border border-borderSubtle bg-canvas px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-textSecondary';
+            plausBadge.textContent = 'NO READING';
+        }
+        setText('plaus-rise-rate', '--');
+        setText('plausibility-desc-1', 'No active coolant telemetry.');
+        setText('plaus-oil-lag', '--');
+        setText('plausibility-desc-2', 'No active lubrication telemetry.');
+        const plausResultBox = document.getElementById('plaus-result-box');
+        const plausResultBadge = document.getElementById('plaus-result-badge');
+        const plausResultDesc = document.getElementById('plausibility-result');
+        if (plausResultBox && plausResultBadge && plausResultDesc) {
+            plausResultBox.className = 'rounded-lg border border-borderSubtle bg-canvas p-3';
+            plausResultBadge.className = 'text-[11px] font-bold uppercase tracking-wide text-textSecondary';
+            plausResultDesc.className = 'mt-1 text-xs text-textSecondary';
+            plausResultBadge.textContent = 'AWAITING STREAM';
+            plausResultDesc.textContent = 'Start the generator or connect Condense SSE to verify sensors.';
+        }
+        const marker = document.getElementById('range-live-marker');
+        const markerPill = document.getElementById('envelope-current-val');
+        if (marker) {
+            marker.style.left = '46.7%';
+            marker.className = 'absolute top-0 bottom-0 w-0.5 bg-slate-300';
+        }
+        if (markerPill) {
+            markerPill.style.left = '46.7%';
+            markerPill.textContent = 'Live: --';
+            markerPill.className = 'absolute -bottom-7 -translate-x-1/2 rounded bg-slate-400 px-2 py-0.5 font-mono tabular-nums text-[10px] font-semibold text-white whitespace-nowrap';
+        }
+        const rangeHeadline = document.getElementById('envelope-delta-text');
+        const rangeFooter = document.getElementById('range-status-footer');
+        if (rangeHeadline) {
+            rangeHeadline.textContent = 'No Reading';
+            rangeHeadline.className = 'text-right text-sm font-bold text-textSecondary font-mono tabular-nums';
+        }
+        if (rangeFooter) {
+            rangeFooter.textContent = 'Status: Waiting for telemetry';
+            rangeFooter.className = 'font-semibold text-textSecondary';
+        }
+        updateRollingTelemetryChart([], store.activeVehicle.baselineCoolant);
+        setText('chart-legend-coolant', 'Live Coolant Temperature (--)');
+        setText('chart-legend-oil', 'Engine Oil Pressure (--)');
+        setText('chart-buffer-count', 'Buffer: 0 Datapoints · Idle');
+        return;
+    }
 
     const coolant = m.coolantTemp?.value ?? 88.0;
     const oilPress = m.oilPressure?.value ?? 38.0;

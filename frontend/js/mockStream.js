@@ -12,6 +12,7 @@ import {
     store,
     pushTelemetryFrame,
     clearCanLog,
+    clearTelemetryReadings,
     replaceRollingHistory,
     setActiveIncident,
     setScenarioMode,
@@ -619,21 +620,26 @@ function mountTestDeck() {
     if (srcToggle) {
         srcToggle.addEventListener('click', () => {
             store.streamSource = store.streamSource === 'CONDENSE_SSE' ? 'SIMULATOR' : 'CONDENSE_SSE';
-            persistState();
+            clearTelemetryReadings();
             if (store.streamSource === 'CONDENSE_SSE') {
+                store.streamPaused = true;
                 connectCondenseSse(store.condenseStreamUrl);
             } else {
                 disconnectCondenseSse();
+                store.streamPaused = false;
             }
-            updateTestDeckActiveStates();
+            persistState();
+            evaluateAndRender();
         });
     }
     if (sseConnectBtn && sseUrlInput) {
         sseConnectBtn.addEventListener('click', () => {
             store.condenseStreamUrl = sseUrlInput.value.trim();
             store.streamSource = 'CONDENSE_SSE';
+            clearTelemetryReadings();
             persistState();
             connectCondenseSse(store.condenseStreamUrl);
+            evaluateAndRender();
         });
     }
 
@@ -644,8 +650,8 @@ function bootstrap() {
     mountTestDeck();
     if (store.streamSource === 'CONDENSE_SSE') {
         connectCondenseSse(store.condenseStreamUrl);
-    }
-    if (store.canLog.length === 0 && !store.streamPaused && store.streamSource !== 'CONDENSE_SSE') {
+        evaluateAndRender();
+    } else if (store.canLog.length === 0 && !store.streamPaused) {
         runTick();
     } else {
         evaluateAndRender();
