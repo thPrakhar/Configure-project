@@ -5,6 +5,7 @@
 
 let rollingChart = null;
 let blackboxChart = null;
+let rulTrajectoryChart = null;
 let replayIntervalId = null;
 let replaySpeed = 1.0;
 let currentCursorIndex = 59;
@@ -380,4 +381,84 @@ export function renderBlackboxReplay(frames = [], initialOffset = 0, onCursorCha
             });
         });
     }
+}
+
+export function updateRulTrajectoryChart(labels = [], fullLoadSeries = [], derateSeries = [], limitSeries = []) {
+    const canvas = document.getElementById('rulTrajectoryChart');
+    if (!canvas || typeof window.Chart === 'undefined') return;
+
+    if (!rulTrajectoryChart) {
+        const ctx = canvas.getContext('2d');
+        rulTrajectoryChart = new window.Chart(ctx, {
+            type: 'line',
+            data: {
+                labels,
+                datasets: [
+                    {
+                        label: 'Current / Cruise (°C)',
+                        data: fullLoadSeries,
+                        borderColor: '#2563EB',
+                        backgroundColor: 'rgba(37, 99, 235, 0.08)',
+                        borderWidth: 2.5,
+                        tension: 0.25,
+                        pointRadius: 3,
+                        fill: false
+                    },
+                    {
+                        label: 'Limp-Home Derate (°C)',
+                        data: derateSeries,
+                        borderColor: '#059669',
+                        borderWidth: 2,
+                        borderDash: [5, 4],
+                        tension: 0.25,
+                        pointRadius: 2,
+                        fill: false
+                    },
+                    {
+                        label: '120°C Head Gasket Limit',
+                        data: limitSeries,
+                        borderColor: '#DC2626',
+                        borderWidth: 1.5,
+                        borderDash: [3, 3],
+                        pointRadius: 0,
+                        fill: false
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: false,
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        backgroundColor: '#0F172A',
+                        titleFont: { family: 'JetBrains Mono', size: 11 },
+                        bodyFont: { family: 'JetBrains Mono', size: 11 },
+                        padding: 8
+                    }
+                },
+                scales: {
+                    x: {
+                        grid: { color: '#F1F5F9' },
+                        ticks: { color: '#64748B', font: { family: 'JetBrains Mono', size: 10 } }
+                    },
+                    y: {
+                        min: 70,
+                        max: 135,
+                        grid: { color: '#E2E8F0' },
+                        ticks: { color: '#64748B', font: { family: 'JetBrains Mono', size: 10 } }
+                    }
+                }
+            }
+        });
+        return;
+    }
+
+    rulTrajectoryChart.data.labels = labels;
+    rulTrajectoryChart.data.datasets[0].data = fullLoadSeries;
+    rulTrajectoryChart.data.datasets[1].data = derateSeries;
+    rulTrajectoryChart.data.datasets[2].data = limitSeries;
+    rulTrajectoryChart.update('none');
 }

@@ -209,6 +209,72 @@
                     </div>
                 </section>
 
+                <!-- Interactive Thermal Drift & What-If Prognostics Simulator -->
+                <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                    <div class="lg:col-span-4 bg-surface rounded-lg border border-borderSubtle p-5 space-y-4">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <h2 class="text-sm font-bold text-textPrimary">Thermal Drift &amp; What-If Simulator</h2>
+                                <p class="text-[11px] text-textSecondary">Live dT/dt slope + cruise/ambient sensitivity.</p>
+                            </div>
+                            <span class="rounded border border-blue-200 bg-blue-50 px-2 py-0.5 font-mono tabular-nums text-[10px] font-semibold text-accent">LIVE SLOPE</span>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <div class="rounded-lg border border-borderSubtle bg-canvas p-3">
+                                <div class="font-mono tabular-nums text-[10px] uppercase text-textSecondary">Thermal Drift</div>
+                                <div id="drift-rate-value" class="mt-1 font-mono tabular-nums text-base font-bold text-textPrimary">— °C/min</div>
+                            </div>
+                            <div class="rounded-lg border border-borderSubtle bg-canvas p-3">
+                                <div class="font-mono tabular-nums text-[10px] uppercase text-textSecondary">Oil Trend</div>
+                                <div id="oil-drift-value" class="mt-1 font-mono tabular-nums text-base font-bold text-textPrimary">— PSI/min</div>
+                            </div>
+                        </div>
+
+                        <div id="drift-countdown" class="rounded-lg border border-borderSubtle bg-canvas px-3 py-2 font-mono tabular-nums text-xs font-semibold text-textSecondary">
+                            Awaiting live telemetry to compute 120°C threshold countdown.
+                        </div>
+
+                        <div class="space-y-3 pt-1">
+                            <div>
+                                <div class="flex items-center justify-between text-xs mb-1">
+                                    <span class="font-medium text-textSecondary">Cruise Speed Target</span>
+                                    <span id="sim-speed-label" class="font-mono tabular-nums font-bold text-textPrimary">62 mph</span>
+                                </div>
+                                <input id="sim-speed-slider" type="range" min="35" max="75" value="62" class="w-full accent-blue-600 cursor-pointer" />
+                            </div>
+                            <div>
+                                <div class="flex items-center justify-between text-xs mb-1">
+                                    <span class="font-medium text-textSecondary">Ambient Temperature</span>
+                                    <span id="sim-ambient-label" class="font-mono tabular-nums font-bold text-textPrimary">28 °C</span>
+                                </div>
+                                <input id="sim-ambient-slider" type="range" min="15" max="45" value="28" class="w-full accent-blue-600 cursor-pointer" />
+                            </div>
+                        </div>
+
+                        <div id="sim-impact-summary" class="rounded-lg border border-blue-200 bg-blue-50/50 px-3 py-2 text-[11px] text-textPrimary">
+                            Adjust sliders to compare Full Cruise vs. Limp-Home Derate (45 mph).
+                        </div>
+                    </div>
+
+                    <div class="lg:col-span-8 bg-surface rounded-lg border border-borderSubtle p-5 flex flex-col justify-between">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                            <div>
+                                <h2 class="text-sm font-bold text-textPrimary">30-Minute Thermal Trajectory &amp; Derate Forecast</h2>
+                                <p class="text-xs text-textSecondary">Projected coolant trajectory under current slope vs. 45 mph derate (-30% thermal load).</p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-3 font-mono tabular-nums text-[10px]">
+                                <span class="inline-flex items-center gap-1.5 text-textPrimary"><span class="h-2 w-2 rounded-full bg-blue-600"></span>Current / Cruise</span>
+                                <span class="inline-flex items-center gap-1.5 text-textPrimary"><span class="h-2 w-2 rounded-full bg-emerald-600"></span>Limp-Home Derate</span>
+                                <span class="inline-flex items-center gap-1.5 text-critical"><span class="h-2 w-2 rounded-full bg-red-600"></span>120°C Critical</span>
+                            </div>
+                        </div>
+                        <div class="relative h-64 w-full">
+                            <canvas id="rulTrajectoryChart"></canvas>
+                        </div>
+                    </div>
+                </section>
+
                 <!-- Financial Cost Avoidance Comparison -->
                 <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
                     <!-- Preventive Repair Cost Card -->

@@ -4,7 +4,7 @@
  * and updates all Tailwind-styled DOM hooks across twin, diagnostics, and lifecycle screens.
  */
 
-import { updateRollingTelemetryChart, renderBlackboxReplay } from './charts.js';
+import { updateRollingTelemetryChart, renderBlackboxReplay, updateRulTrajectoryChart } from './charts.js';
 import { buildNominalLifecycle, buildHistoricalInc00, buildDeterministicAdvice } from './rca.js';
 
 const SUBSYSTEM_IDS = ['THERMAL', 'LUBRICATION', 'ELECTRICAL', 'POWERTRAIN'];
@@ -1024,11 +1024,105 @@ function buildLiveNominalLifecycle(store) {
     };
 }
 
+function renderPrognosticsSimulator(store, hasTelemetry, incident) {
+    const speedSlider = document.getElementById('sim-speed-slider');
+    const ambientSlider = document.getElementById('sim-ambient-slider');
+    if (!speedSlider || !ambientSlider) return;
+
+    if (!speedSlider.dataset.bound) {
+        speedSlider.dataset.bound = 'true';
+        speedSlider.addEventListener('input', () => {
+            store._simSpeed = Number(speedSlider.value) || 62;
+            renderPrognosticsSimulator(store, store.rollingHistory.length > 0, store.activeIncident);
+        });
+    }
+    if (!ambientSlider.dataset.bound) {
+        ambientSlider.dataset.bound = 'true';
+        ambientSlider.addEventListener('input', () => {
+            store._simAmbient = Number(ambientSlider.value) || 28;
+            renderPrognosticsSimulator(store, store.rollingHistory.length > 0, store.activeIncident);
+        });
+    }
+
+    const simSpeed = Number(store._simSpeed ?? speedSlider.value ?? 62);
+    const simAmbient = Number(store._simAmbient ?? ambientSlider.value ?? 28);
+    setText('sim-speed-label', `${simSpeed} mph`);
+    setText('sim-ambient-label', `${simAmbient} °C`);
+
+    const labels = ['Now', '+5m', '+10m', '+15m', '+20m', '+25m', '+30m'];
+    const limitSeries = labels.map(() => 120);
+
+    if (!hasTelemetry && !incident) {
+        setText('drift-rate-value', '— °C/min');
+        setText('oil-drift-value', '— PSI/min');
+        setText('drift-countdown', 'Awaiting live telemetry to compute 120°C threshold countdown.');
+        setText('sim-impact-summary', 'Adjust sliders to compare Full Cruise vs. Limp-Home Derate (45 mph) once streaming starts.');
+        updateRulTrajectoryChart(labels, [], [], limitSeries);
+        return;
+    }
+
+    const frames = (store.rollingHistory || []).slice(-20);
+    let tempSlopePerMin = 0;
+    let oilSlopePerMin = 0;
+    if (frames.length >= 2) {
+        const first = frames[0];
+        const last = frames[frames.length - 1];
+        const dtMin = Math.max(0.05, ((last.timestamp || Date.now()) - (first.timestamp || Date.now())) / 60000);
+        if (typeof first.coolantTemp === 'number' && typeof last.coolantTemp === 'number') {
+            tempSlopePerMin = (last.coolantTemp - first.coolantTemp) / dtMin;
+        }
+        if (typeof first.oilPressure === 'number' && typeof last.oilPressure === 'number') {
+            oilSlopePerMin = (last.oilPressure - first.oilPressure) / dtMin;
+        }
+    }
+
+    const coolantNow = store.latestMetrics?.coolantTemp?.value ?? 88.0;
+    const speedFactor = (simSpeed - 55) * 0.04;
+    const ambientFactor = (simAmbient - 25) * 0.03;
+    const effectiveRate = Math.max(-0.5, tempSlopePerMin + speedFactor + ambientFactor);
+    const derateRate = Math.min(effectiveRate * 0.35 - 0.15, effectiveRate - 0.25);
+
+    setText('drift-rate-value', `${tempSlopePerMin >= 0 ? '+' : ''}${tempSlopePerMin.toFixed(2)} °C/min`);
+    setText('oil-drift-value', `${oilSlopePerMin >= 0 ? '+' : ''}${oilSlopePerMin.toFixed(2)} PSI/min`);
+
+    const countdownEl = document.getElementById('drift-countdown');
+    if (countdownEl) {
+        if (coolantNow >= 120) {
+            countdownEl.textContent = 'CRITICAL: 120°C Head Gasket Limit Breached — Immediate Pull-Over Required';
+            countdownEl.className = 'rounded-lg border border-red-200 bg-critical-bg px-3 py-2 font-mono tabular-nums text-xs font-bold text-critical';
+        } else if (effectiveRate > 0.25) {
+            const minsTo120 = (120 - coolantNow) / effectiveRate;
+            countdownEl.textContent = `120°C Critical Limit in ~${minsTo120.toFixed(1)} mins at ${simSpeed} mph (${simAmbient}°C ambient)`;
+            countdownEl.className = minsTo120 < 12
+                ? 'rounded-lg border border-red-200 bg-critical-bg px-3 py-2 font-mono tabular-nums text-xs font-bold text-critical'
+                : 'rounded-lg border border-amber-200 bg-warning-bg px-3 py-2 font-mono tabular-nums text-xs font-semibold text-warning';
+        } else {
+            countdownEl.textContent = `Thermal Equilibrium Stable (+${Math.max(0, 120 - coolantNow).toFixed(1)}°C headroom to 120°C)`;
+            countdownEl.className = 'rounded-lg border border-emerald-200 bg-nominal-bg px-3 py-2 font-mono tabular-nums text-xs font-semibold text-nominal';
+        }
+    }
+
+    const fullLoadSeries = labels.map((_, idx) => Number(Math.min(132, Math.max(72, coolantNow + effectiveRate * idx * 5)).toFixed(1)));
+    const derateSeries = labels.map((_, idx) => Number(Math.min(125, Math.max(72, coolantNow + derateRate * idx * 5)).toFixed(1)));
+    const endFull = fullLoadSeries[fullLoadSeries.length - 1];
+    const endDerate = derateSeries[derateSeries.length - 1];
+    const tempSaved = Math.max(0, endFull - endDerate);
+
+    setText(
+        'sim-impact-summary',
+        `At ${simSpeed} mph & ${simAmbient}°C ambient: 30m Cruise → ${endFull}°C vs. 45 mph Derate → ${endDerate}°C (${tempSaved.toFixed(1)}°C cooler).`
+    );
+
+    updateRulTrajectoryChart(labels, fullLoadSeries, derateSeries, limitSeries);
+}
+
 function renderLifecycleScreen(store) {
     if (!document.getElementById('cost-breakdown')) return;
 
     const hasTelemetry = store.rollingHistory.length > 0;
     const incident = store.activeIncident;
+
+    renderPrognosticsSimulator(store, hasTelemetry, incident);
 
     if (!hasTelemetry && !incident) {
         setText('lifecycle-active-context', 'Idle: Awaiting Telemetry Stream');
