@@ -1,27 +1,25 @@
 """
 PulseFleet Condense Application: vehicle-health-engine
+Lightweight zero-framework edition (only kafka-python-ng + Python stdlib).
 Runs inside Condense (app.condense.io) to:
 1. Consume raw polymorphic CAN packets from stack-overflowed_can-raw
 2. Normalize aliases, run Liar-Sensor plausibility & FMEA rules in real time
 3. Produce enriched frames to stack-overflowed_telemetry-normalized
 4. Route latched incidents to stack-overflowed_incidents
-5. Expose SSE (/api/stream) and health (/health) endpoints on $PORT
+5. Expose SSE (/api/stream) and health (/health) endpoints on $portNumber
 """
 
-import asyncio
 import json
 import os
+import queue
 import re
 import threading
 import time
 from collections import deque
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Dict, Any
 
-from confluent_kafka import Consumer, Producer
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
-import uvicorn
+from kafka import KafkaConsumer, KafkaProducer
 
 BOOTSTRAP = os.getenv("KAFKA_BOOTSTRAP") or os.getenv("KAFKA-BOOTSTRAP") or "20.219.168.118:9093"
 SECURITY_PROTOCOL = os.getenv("KAFKA_SECURITY_PROTOCOL", "SASL_PLAINTEXT")
@@ -52,18 +50,10 @@ for canon, spec in SENSOR_SPECS.items():
     for a in spec["aliases"]:
         ALIAS_MAP[re.sub(r"[^a-z0-9]", "", a.lower())] = canon
 
-app = FastAPI(title="PulseFleet Condense Vehicle Health Engine")
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
 history_by_vin: Dict[str, deque] = {}
-subscribers: set[asyncio.Queue] = set()
-main_loop: asyncio.AbstractEventLoop | None = None
-stats = {"processed": 0, "incidents": 0, "sensor_glitches_suppressed": 0}
+subscribers_lock = threading.Lock()
+subscribers: set[queue.Queue] = set()
+stats = {"processed": 0, "incidents": 0, "sensor_glitches_suppressed": 0, "kafka_connected": False}
 
 
 def classify(canon: str, val: float) -> str:
@@ -111,7 +101,6 @@ def process_packet(raw: Dict[str, Any]) -> Dict[str, Any]:
     prev = buf[-1] if len(buf) > 0 else None
     buf.append({"timestamp": ts, **values})
 
-    # Liar-Sensor plausibility gate & Thermostat FMEA check
     sensor_fault = False
     incident = None
     c_val = values.get("coolantTemp")
@@ -157,101 +146,126 @@ def process_packet(raw: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def _enqueue_sse(q: asyncio.Queue, payload: Dict[str, Any]):
-    if q.full():
+def broadcast_sse(payload: Dict[str, Any]):
+    with subscribers_lock:
+        targets = list(subscribers)
+    for q in targets:
+        if q.full():
+            try:
+                q.get_nowait()
+            except queue.Empty:
+                pass
         try:
-            q.get_nowait()
-        except asyncio.QueueEmpty:
+            q.put_nowait(payload)
+        except queue.Full:
             pass
-    try:
-        q.put_nowait(payload)
-    except asyncio.QueueFull:
-        pass
 
 
 def kafka_worker():
     if not PASSWORD:
-        print("WARNING: KAFKA_PASSWORD not set; Kafka worker waiting for env var.")
+        print("WARNING: KAFKA_PASSWORD / KAFKA-PASSWORD not set; Kafka worker disabled.")
         return
 
-    consumer = Consumer({
-        "bootstrap.servers": BOOTSTRAP,
-        "security.protocol": SECURITY_PROTOCOL,
-        "sasl.mechanisms": SASL_MECHANISM,
-        "sasl.username": USERNAME,
-        "sasl.password": PASSWORD,
-        "group.id": GROUP_ID,
-        "auto.offset.reset": "latest",
-    })
-    producer = Producer({
-        "bootstrap.servers": BOOTSTRAP,
-        "security.protocol": SECURITY_PROTOCOL,
-        "sasl.mechanisms": SASL_MECHANISM,
-        "sasl.username": USERNAME,
-        "sasl.password": PASSWORD,
-    })
-
-    consumer.subscribe([TOPIC_RAW])
+    consumer = KafkaConsumer(
+        TOPIC_RAW,
+        bootstrap_servers=[BOOTSTRAP],
+        security_protocol=SECURITY_PROTOCOL,
+        sasl_mechanism=SASL_MECHANISM,
+        sasl_plain_username=USERNAME,
+        sasl_plain_password=PASSWORD,
+        group_id=GROUP_ID,
+        auto_offset_reset="latest",
+    )
+    producer = KafkaProducer(
+        bootstrap_servers=[BOOTSTRAP],
+        security_protocol=SECURITY_PROTOCOL,
+        sasl_mechanism=SASL_MECHANISM,
+        sasl_plain_username=USERNAME,
+        sasl_plain_password=PASSWORD,
+    )
+    stats["kafka_connected"] = True
     print(f"Condense worker subscribed to {TOPIC_RAW} on {BOOTSTRAP}")
 
     try:
-        while True:
-            msg = consumer.poll(0.5)
-            if msg is None:
-                continue
-            if msg.error():
-                print("Kafka error:", msg.error())
-                continue
+        for msg in consumer:
             try:
-                raw = json.loads(msg.value().decode("utf-8"))
+                raw = json.loads(msg.value.decode("utf-8"))
             except Exception:
                 continue
 
             enriched = process_packet(raw)
             key_bytes = enriched["vin"].encode("utf-8")
 
-            producer.produce(TOPIC_NORM, key=key_bytes, value=json.dumps(enriched).encode("utf-8"))
+            producer.send(TOPIC_NORM, key=key_bytes, value=json.dumps(enriched).encode("utf-8"))
             if enriched["incident"]:
-                producer.produce(TOPIC_INCIDENTS, key=key_bytes, value=json.dumps(enriched["incident"]).encode("utf-8"))
-            producer.poll(0)
-
-            if main_loop is not None:
-                for q in list(subscribers):
-                    main_loop.call_soon_threadsafe(_enqueue_sse, q, enriched)
+                producer.send(TOPIC_INCIDENTS, key=key_bytes, value=json.dumps(enriched["incident"]).encode("utf-8"))
+            producer.flush(timeout=1.0)
+            broadcast_sse(enriched)
     finally:
         consumer.close()
-        producer.flush(5)
+        producer.close()
 
 
-@app.on_event("startup")
-async def on_startup():
-    global main_loop
-    main_loop = asyncio.get_running_loop()
-    t = threading.Thread(target=kafka_worker, daemon=True)
-    t.start()
+class EngineHandler(BaseHTTPRequestHandler):
+    def _cors(self):
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "*")
 
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self._cors()
+        self.end_headers()
 
-@app.get("/health")
-def health():
-    return {"status": "ok", "service": "vehicle-health-engine", **stats}
+    def do_GET(self):
+        if self.path == "/health" or self.path == "/":
+            body = json.dumps({"status": "ok", "service": "vehicle-health-engine", **stats}).encode("utf-8")
+            self.send_response(200)
+            self._cors()
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
 
+        if self.path == "/api/stream":
+            self.send_response(200)
+            self._cors()
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "keep-alive")
+            self.end_headers()
 
-@app.get("/api/stream")
-async def sse_stream():
-    q: asyncio.Queue = asyncio.Queue(maxsize=100)
-    subscribers.add(q)
+            q: queue.Queue = queue.Queue(maxsize=100)
+            with subscribers_lock:
+                subscribers.add(q)
+            try:
+                while True:
+                    try:
+                        payload = q.get(timeout=15)
+                        line = f"data: {json.dumps(payload)}\n\n".encode("utf-8")
+                    except queue.Empty:
+                        line = b": keepalive\n\n"
+                    self.wfile.write(line)
+                    self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            finally:
+                with subscribers_lock:
+                    subscribers.discard(q)
+            return
 
-    async def event_gen():
-        try:
-            while True:
-                data = await q.get()
-                yield f"data: {json.dumps(data)}\n\n"
-        finally:
-            subscribers.discard(q)
+        self.send_response(404)
+        self._cors()
+        self.end_headers()
 
-    return StreamingResponse(event_gen(), media_type="text/event-stream")
+    def log_message(self, format, *args):
+        return
 
 
 if __name__ == "__main__":
+    t = threading.Thread(target=kafka_worker, daemon=True)
+    t.start()
     port = int(os.getenv("portNumber") or os.getenv("PORT") or "8080")
-    uvicorn.run(app, host="0.0.0.0", port=port)
+    print(f"Starting vehicle-health-engine HTTP/SSE server on 0.0.0.0:{port}")
+    ThreadingHTTPServer(("0.0.0.0", port), EngineHandler).serve_forever()
