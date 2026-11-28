@@ -1,12 +1,11 @@
 """
 PulseFleet Condense Application: vehicle-health-engine
-Lightweight zero-framework edition (only kafka-python-ng + Python stdlib).
-Runs inside Condense (app.condense.io) to:
-1. Consume raw polymorphic CAN packets from stack-overflowed_can-raw
-2. Normalize aliases, run Liar-Sensor plausibility & FMEA rules in real time
-3. Produce enriched frames to stack-overflowed_telemetry-normalized
-4. Route latched incidents to stack-overflowed_incidents
-5. Expose SSE (/api/stream) and health (/health) endpoints on $portNumber
+Zero-bloat pure-Python service running inside Condense (app.condense.io):
+1. Consumes raw polymorphic CAN packets from stack-overflowed_can-raw
+2. Normalizes aliases, runs Liar-Sensor plausibility & FMEA rules in real time
+3. Produces enriched frames to stack-overflowed_telemetry-normalized
+4. Routes latched incidents to stack-overflowed_incidents
+5. Serves /health, /api/latest, and /api/stream (SSE) via stdlib ThreadingHTTPServer
 """
 
 import json
@@ -17,7 +16,7 @@ import threading
 import time
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Dict, Any
+from typing import Any, Dict
 
 from kafka import KafkaConsumer, KafkaProducer
 
@@ -44,7 +43,7 @@ SENSOR_SPECS = {
     "boostPressure": {"aliases": ["boostpressure", "boostpsi", "turboboost", "intakeboost", "spn102", "mappsi", "boost"], "unit": "PSI", "subsystem": "POWERTRAIN", "nominal": (5, 32), "crit_max": 38},
 }
 
-ALIAS_MAP = {}
+ALIAS_MAP: Dict[str, str] = {}
 for canon, spec in SENSOR_SPECS.items():
     ALIAS_MAP[canon.lower()] = canon
     for a in spec["aliases"]:
@@ -53,6 +52,7 @@ for canon, spec in SENSOR_SPECS.items():
 history_by_vin: Dict[str, deque] = {}
 subscribers_lock = threading.Lock()
 subscribers: set[queue.Queue] = set()
+latest_enriched: Dict[str, Any] | None = None
 stats = {"processed": 0, "incidents": 0, "sensor_glitches_suppressed": 0, "kafka_connected": False}
 
 
@@ -109,7 +109,11 @@ def process_packet(raw: Dict[str, Any]) -> Dict[str, Any]:
     oil_val = values.get("oilPressure", 38.0)
 
     if c_val is not None and prev and "coolantTemp" in prev:
-        if abs(c_val - prev["coolantTemp"]) > 25 and abs(rpm_val - prev.get("engineRpm", rpm_val)) < 150 and abs(oil_val - prev.get("oilPressure", oil_val)) < 4:
+        if (
+            abs(c_val - prev["coolantTemp"]) > 25
+            and abs(rpm_val - prev.get("engineRpm", rpm_val)) < 150
+            and abs(oil_val - prev.get("oilPressure", oil_val)) < 4
+        ):
             sensor_fault = True
             stats["sensor_glitches_suppressed"] += 1
             incident = {
@@ -147,6 +151,8 @@ def process_packet(raw: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def broadcast_sse(payload: Dict[str, Any]):
+    global latest_enriched
+    latest_enriched = payload
     with subscribers_lock:
         targets = list(subscribers)
     for q in targets:
@@ -163,65 +169,76 @@ def broadcast_sse(payload: Dict[str, Any]):
 
 def kafka_worker():
     if not PASSWORD:
-        print("WARNING: KAFKA_PASSWORD / KAFKA-PASSWORD not set; Kafka worker disabled.")
+        print("WARNING: KAFKA_PASSWORD / KAFKA-PASSWORD not set; waiting for env var.", flush=True)
         return
 
-    consumer = KafkaConsumer(
-        TOPIC_RAW,
-        bootstrap_servers=[BOOTSTRAP],
-        security_protocol=SECURITY_PROTOCOL,
-        sasl_mechanism=SASL_MECHANISM,
-        sasl_plain_username=USERNAME,
-        sasl_plain_password=PASSWORD,
-        group_id=GROUP_ID,
-        auto_offset_reset="latest",
-    )
-    producer = KafkaProducer(
-        bootstrap_servers=[BOOTSTRAP],
-        security_protocol=SECURITY_PROTOCOL,
-        sasl_mechanism=SASL_MECHANISM,
-        sasl_plain_username=USERNAME,
-        sasl_plain_password=PASSWORD,
-    )
-    stats["kafka_connected"] = True
-    print(f"Condense worker subscribed to {TOPIC_RAW} on {BOOTSTRAP}")
+    while True:
+        try:
+            consumer = KafkaConsumer(
+                TOPIC_RAW,
+                bootstrap_servers=[BOOTSTRAP],
+                security_protocol=SECURITY_PROTOCOL,
+                sasl_mechanism=SASL_MECHANISM,
+                sasl_plain_username=USERNAME,
+                sasl_plain_password=PASSWORD,
+                group_id=GROUP_ID,
+                auto_offset_reset="latest",
+                value_deserializer=lambda v: json.loads(v.decode("utf-8")),
+            )
+            producer = KafkaProducer(
+                bootstrap_servers=[BOOTSTRAP],
+                security_protocol=SECURITY_PROTOCOL,
+                sasl_mechanism=SASL_MECHANISM,
+                sasl_plain_username=USERNAME,
+                sasl_plain_password=PASSWORD,
+                value_serializer=lambda v: json.dumps(v).encode("utf-8"),
+            )
+            stats["kafka_connected"] = True
+            print(f"Condense worker subscribed to {TOPIC_RAW} on {BOOTSTRAP}", flush=True)
 
-    try:
-        for msg in consumer:
-            try:
-                raw = json.loads(msg.value.decode("utf-8"))
-            except Exception:
-                continue
-
-            enriched = process_packet(raw)
-            key_bytes = enriched["vin"].encode("utf-8")
-
-            producer.send(TOPIC_NORM, key=key_bytes, value=json.dumps(enriched).encode("utf-8"))
-            if enriched["incident"]:
-                producer.send(TOPIC_INCIDENTS, key=key_bytes, value=json.dumps(enriched["incident"]).encode("utf-8"))
-            producer.flush(timeout=1.0)
-            broadcast_sse(enriched)
-    finally:
-        consumer.close()
-        producer.close()
+            for msg in consumer:
+                raw = msg.value
+                if not isinstance(raw, dict):
+                    continue
+                enriched = process_packet(raw)
+                key_bytes = enriched["vin"].encode("utf-8")
+                producer.send(TOPIC_NORM, key=key_bytes, value=enriched)
+                if enriched["incident"]:
+                    producer.send(TOPIC_INCIDENTS, key=key_bytes, value=enriched["incident"])
+                producer.flush(timeout=1.0)
+                broadcast_sse(enriched)
+        except Exception as exc:
+            stats["kafka_connected"] = False
+            print(f"Kafka worker error (retrying in 3s): {exc}", flush=True)
+            time.sleep(3)
 
 
-class EngineHandler(BaseHTTPRequestHandler):
-    def _cors(self):
+class CondenseHandler(BaseHTTPRequestHandler):
+    def _send_cors(self):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "*")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
 
     def do_OPTIONS(self):
         self.send_response(204)
-        self._cors()
+        self._send_cors()
         self.end_headers()
 
     def do_GET(self):
         if self.path == "/health" or self.path == "/":
             body = json.dumps({"status": "ok", "service": "vehicle-health-engine", **stats}).encode("utf-8")
             self.send_response(200)
-            self._cors()
+            self._send_cors()
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        if self.path == "/api/latest":
+            body = json.dumps(latest_enriched or {"status": "waiting_for_packets"}).encode("utf-8")
+            self.send_response(200)
+            self._send_cors()
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
@@ -230,7 +247,7 @@ class EngineHandler(BaseHTTPRequestHandler):
 
         if self.path == "/api/stream":
             self.send_response(200)
-            self._cors()
+            self._send_cors()
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-cache")
             self.send_header("Connection", "keep-alive")
@@ -240,14 +257,17 @@ class EngineHandler(BaseHTTPRequestHandler):
             with subscribers_lock:
                 subscribers.add(q)
             try:
+                if latest_enriched is not None:
+                    self.wfile.write(f"data: {json.dumps(latest_enriched)}\n\n".encode("utf-8"))
+                    self.wfile.flush()
                 while True:
                     try:
-                        payload = q.get(timeout=15)
-                        line = f"data: {json.dumps(payload)}\n\n".encode("utf-8")
+                        item = q.get(timeout=15)
+                        self.wfile.write(f"data: {json.dumps(item)}\n\n".encode("utf-8"))
+                        self.wfile.flush()
                     except queue.Empty:
-                        line = b": keepalive\n\n"
-                    self.wfile.write(line)
-                    self.wfile.flush()
+                        self.wfile.write(b": keepalive\n\n")
+                        self.wfile.flush()
             except (BrokenPipeError, ConnectionResetError):
                 pass
             finally:
@@ -256,16 +276,20 @@ class EngineHandler(BaseHTTPRequestHandler):
             return
 
         self.send_response(404)
-        self._cors()
         self.end_headers()
 
     def log_message(self, format, *args):
         return
 
 
-if __name__ == "__main__":
+def main():
     t = threading.Thread(target=kafka_worker, daemon=True)
     t.start()
     port = int(os.getenv("portNumber") or os.getenv("PORT") or "8080")
-    print(f"Starting vehicle-health-engine HTTP/SSE server on 0.0.0.0:{port}")
-    ThreadingHTTPServer(("0.0.0.0", port), EngineHandler).serve_forever()
+    server = ThreadingHTTPServer(("0.0.0.0", port), CondenseHandler)
+    print(f"vehicle-health-engine listening on 0.0.0.0:{port}", flush=True)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

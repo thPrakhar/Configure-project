@@ -10,7 +10,7 @@ import random
 import sys
 import time
 from dotenv import load_dotenv
-from confluent_kafka import Producer
+from kafka import KafkaProducer
 
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 
@@ -34,18 +34,19 @@ ALIAS_VARIANTS = {
 }
 
 
-def make_producer() -> Producer:
+def make_producer() -> KafkaProducer:
     if not PASSWORD:
         print("ERROR: KAFKA_PASSWORD is not set in pulsefleet/.env", file=sys.stderr)
         sys.exit(1)
-    return Producer({
-        "bootstrap.servers": BOOTSTRAP,
-        "security.protocol": SECURITY_PROTOCOL,
-        "sasl.mechanisms": SASL_MECHANISM,
-        "sasl.username": USERNAME,
-        "sasl.password": PASSWORD,
-        "client.id": "pulsefleet-can-generator",
-    })
+    return KafkaProducer(
+        bootstrap_servers=[BOOTSTRAP],
+        security_protocol=SECURITY_PROTOCOL,
+        sasl_mechanism=SASL_MECHANISM,
+        sasl_plain_username=USERNAME,
+        sasl_plain_password=PASSWORD,
+        client_id="pulsefleet-can-generator",
+        value_serializer=lambda v: json.dumps(v).encode("utf-8"),
+    )
 
 
 def build_packet(mode: str, step: int, walk: dict) -> dict:
@@ -137,18 +138,15 @@ def main():
         while True:
             step += 1
             pkt = build_packet(mode, step, walk)
-            producer.produce(
-                TOPIC_RAW,
-                key=pkt["vin"].encode("utf-8"),
-                value=json.dumps(pkt).encode("utf-8"),
-            )
-            producer.poll(0)
+            producer.send(TOPIC_RAW, key=pkt["vin"].encode("utf-8"), value=pkt)
+            producer.flush(timeout=1.0)
             print(f"[PKT #{step:04d}] {pkt}")
             time.sleep(1.0)
     except KeyboardInterrupt:
         print("\nStopping CAN generator...")
     finally:
         producer.flush(5)
+        producer.close()
 
 
 if __name__ == "__main__":
