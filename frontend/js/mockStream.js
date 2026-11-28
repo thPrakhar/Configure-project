@@ -594,6 +594,14 @@ function mountTestDeck() {
     if (pauseBtn) {
         pauseBtn.addEventListener('click', () => {
             store.streamPaused = !store.streamPaused;
+            if (store.streamPaused) {
+                if (store.streamSource === 'CONDENSE_SSE') {
+                    disconnectCondenseSse();
+                }
+                clearTelemetryReadings();
+            } else if (store.streamSource === 'CONDENSE_SSE') {
+                connectCondenseSse(store.condenseStreamUrl);
+            }
             persistState();
             evaluateAndRender();
         });
@@ -636,6 +644,7 @@ function mountTestDeck() {
         sseConnectBtn.addEventListener('click', () => {
             store.condenseStreamUrl = sseUrlInput.value.trim();
             store.streamSource = 'CONDENSE_SSE';
+            store.streamPaused = false;
             clearTelemetryReadings();
             persistState();
             connectCondenseSse(store.condenseStreamUrl);
@@ -649,7 +658,9 @@ function mountTestDeck() {
 function bootstrap() {
     mountTestDeck();
     if (store.streamSource === 'CONDENSE_SSE') {
-        connectCondenseSse(store.condenseStreamUrl);
+        if (!store.streamPaused) {
+            connectCondenseSse(store.condenseStreamUrl);
+        }
         evaluateAndRender();
     } else if (store.canLog.length === 0 && !store.streamPaused) {
         runTick();
