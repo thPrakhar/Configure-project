@@ -163,7 +163,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
             mode = body.get("mode")
             with scenario_lock:
-                active_scenario["mode"] = mode if mode in ("RANDOM_CAN", "NORMAL", "THERMOSTAT_FAILURE", "SENSOR_SHORT") else None
+                active_scenario["mode"] = mode if mode in ("RANDOM_CAN", "NORMAL", "THERMOSTAT_FAILURE", "SENSOR_SHORT", "ALTERNATOR_FAILURE") else None
                 active_scenario["step"] = 0
             resp = json.dumps({"ok": True, "mode": active_scenario["mode"]}).encode("utf-8")
             self.send_response(200)

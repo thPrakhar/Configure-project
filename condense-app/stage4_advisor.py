@@ -71,6 +71,28 @@ def deterministic_prescription(incident: Dict[str, Any]) -> Dict[str, Any]:
             "partsAndTools": ["Thermostat & Housing Kit", "Heavy-Duty ELC Coolant", "Vacuum Filler"],
         }
 
+    if inc_type == "ALTERNATOR_FAILURE":
+        volts = incident.get("batteryVoltage", 12.1)
+        rpm = incident.get("engineRpm", 1480)
+        return {
+            "incidentId": inc_id,
+            "vin": vin,
+            "timestamp": incident.get("timestamp"),
+            "sourceMode": "DETERMINISTIC_FALLBACK",
+            "sourceLabel": "Condense Stage 4 Deterministic FMEA",
+            "headline": f"Silent Alternator / Charging Deficit ({volts}V at {int(rpm)} RPM)",
+            "immediateDriverAction": "Switch off non-essential cab loads (HVAC/aux) and do NOT shut off engine until parked at service bay (may not restart).",
+            "possibleReasons": [
+                "Alternator voltage regulator or rectifier diode failure (86%): bus dropped below 12.6V despite cruising RPM.",
+                "Serpentine belt slip or tensioner fatigue (11%): check drive pulley slip under electrical load."
+            ],
+            "mechanicFixSteps": [
+                "Load-test alternator output at 1,500 RPM and inspect serpentine belt tensioner.",
+                "Clean battery bank terminals and verify primary ECM ground strap resistance."
+            ],
+            "partsAndTools": ["24SI/28SI Alternator Assembly", "Serpentine Belt & Tensioner", "Multimeter"],
+        }
+
     anomalies = incident.get("anomalies", [])
     return {
         "incidentId": inc_id,

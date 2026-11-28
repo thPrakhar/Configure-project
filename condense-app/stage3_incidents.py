@@ -65,6 +65,22 @@ def evaluate_fmea(enriched: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             "features": features,
         }
 
+    v_val = values.get("batteryVoltage")
+    if v_val is not None and v_val < 12.6 and rpm_val >= 1000:
+        return {
+            "id": "INC-E1",
+            "vin": vin,
+            "timestamp": ts,
+            "type": "ALTERNATOR_FAILURE",
+            "severity": "CRITICAL" if v_val < 12.0 else "WARNING",
+            "statusTag": "CHARGING DEFICIT • ALTERNATOR",
+            "batteryVoltage": v_val,
+            "engineRpm": rpm_val,
+            "values": values,
+            "metrics": metrics,
+            "features": features,
+        }
+
     anomalies = [k for k, m in metrics.items() if m.get("status") in ("CRITICAL", "WARNING")]
     has_crit = any(metrics[k].get("status") == "CRITICAL" for k in anomalies)
     if has_crit or len(anomalies) >= 2:

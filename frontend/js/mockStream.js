@@ -94,6 +94,15 @@ function buildCanPayloadForTick(mode, step, tickCount) {
     const phase = tickCount * 0.45;
     const useAltAliases = tickCount % 2 === 1;
 
+    if (mode === 'ALTERNATOR_FAILURE') {
+        setScenarioMode('ALTERNATOR_FAILURE', 1);
+        setActiveIncident(null);
+        const raw = buildCanPayloadForTick('ALTERNATOR_FAILURE', 1, 1);
+        pushTelemetryFrame(normalizePayload(raw), 'ALTERNATOR_FAILURE', raw);
+        evaluateAndRender();
+        return;
+    }
+
     if (mode === 'SENSOR_SHORT') {
         const spikedTemp = Number((128.4 + Math.sin(phase) * 0.6).toFixed(1));
         return useAltAliases
@@ -155,6 +164,23 @@ function buildCanPayloadForTick(mode, step, tickCount) {
                 speed: 58.4,
                 spn102: 19.1
             };
+    }
+
+    if (mode === 'ALTERNATOR_FAILURE') {
+        const progress = Math.min(1, step / 8);
+        const voltVal = Number(Math.max(11.8, 13.8 - progress * 1.7).toFixed(1));
+        return {
+            timestamp,
+            coolant_temp: 88.2,
+            rad_delta_t: 14.3,
+            oil_psi: 38.0,
+            oil_temp: 94.2,
+            spn168: voltVal,
+            rpm: 1480,
+            load_pct: 72,
+            speed_mph: 62.0,
+            boost_psi: 18.5
+        };
     }
 
     // NORMAL Highway Cruise
@@ -433,6 +459,15 @@ function triggerScenario(mode) {
         return;
     }
 
+    if (mode === 'ALTERNATOR_FAILURE') {
+        setScenarioMode('ALTERNATOR_FAILURE', 1);
+        setActiveIncident(null);
+        const raw = buildCanPayloadForTick('ALTERNATOR_FAILURE', 1, 1);
+        pushTelemetryFrame(normalizePayload(raw), 'ALTERNATOR_FAILURE', raw);
+        evaluateAndRender();
+        return;
+    }
+
     if (mode === 'SENSOR_SHORT') {
         if ((store.latestMetrics.coolantTemp?.value ?? 88) > 100) {
             resetToModeStore('SENSOR_SHORT');
@@ -538,6 +573,10 @@ function mountTestDeck() {
             <button type="button" data-sim-scenario="SENSOR_SHORT">
                 <span>4. Sensor Wiring Short</span>
                 <span class="font-mono tabular-nums text-[10px] text-warning">128°C Spike</span>
+            </button>
+            <button type="button" data-sim-scenario="ALTERNATOR_FAILURE">
+                <span>5. Alternator Charging Deficit</span>
+                <span class="font-mono tabular-nums text-[10px] text-warning">12.1V Sag</span>
             </button>
         </div>
     `;

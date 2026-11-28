@@ -78,6 +78,19 @@ def build_packet(mode: str, step: int, walk: dict) -> dict:
             "speed": 62.0,
             "boostPressure": 18.4,
         }
+    elif mode == "ALTERNATOR_FAILURE":
+        progress = min(1.0, step / 8.0)
+        values = {
+            "coolantTemp": round(88.2 + math.sin(phase) * 0.4, 1),
+            "radiatorDelta": 14.3,
+            "oilPressure": 38.0,
+            "oilTemp": 94.2,
+            "batteryVoltage": round(max(11.8, 13.8 - progress * 1.7), 1),
+            "engineRpm": 1480,
+            "engineLoad": 72,
+            "speed": 62.0,
+            "boostPressure": 18.5,
+        }
     elif mode == "NORMAL":
         values = {
             "coolantTemp": round(88.0 + math.sin(phase) * 0.6, 1),
