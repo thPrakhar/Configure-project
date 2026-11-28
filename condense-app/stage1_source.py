@@ -46,15 +46,15 @@ def main():
     seq = 0
     while True:
         seq += 1
-        walk["coolantTemp"] = jitter(walk["coolantTemp"], 1.4, 90.0, 0.08, 82.0, 101.2)
-        walk["radiatorDelta"] = jitter(walk["radiatorDelta"], 1.1, 13.5, 0.12, 6.8, 19.5)
-        walk["oilPressure"] = jitter(walk["oilPressure"], 1.6, 37.5, 0.12, 23.0, 48.0)
-        walk["oilTemp"] = jitter(walk["oilTemp"], 1.0, 96.0, 0.08, 86.0, 112.5)
-        walk["batteryVoltage"] = jitter(walk["batteryVoltage"], 0.15, 13.8, 0.25, 13.1, 14.5)
-        walk["engineRpm"] = int(jitter(walk["engineRpm"], 95, 1520, 0.14, 1100, 1980, 0))
-        walk["engineLoad"] = int(jitter(walk["engineLoad"], 6, 70, 0.14, 38, 89, 0))
-        walk["speed"] = jitter(walk["speed"], 2.2, 62.0, 0.14, 48.0, 76.5)
-        walk["boostPressure"] = jitter(walk["boostPressure"], 2.5, 19.0, 0.14, 8.0, 34.0)
+        walk["coolantTemp"] = jitter(walk["coolantTemp"], 0.25, 88.5, 0.15, 86.0, 91.5)
+        walk["radiatorDelta"] = jitter(walk["radiatorDelta"], 0.2, 14.5, 0.18, 13.0, 16.0)
+        walk["oilPressure"] = jitter(walk["oilPressure"], 0.3, 38.2, 0.18, 36.0, 41.0)
+        walk["oilTemp"] = jitter(walk["oilTemp"], 0.2, 95.0, 0.15, 92.0, 98.5)
+        walk["batteryVoltage"] = jitter(walk["batteryVoltage"], 0.04, 13.8, 0.25, 13.5, 14.2)
+        walk["engineRpm"] = int(jitter(walk["engineRpm"], 18, 1480, 0.18, 1380, 1620, 0))
+        walk["engineLoad"] = int(jitter(walk["engineLoad"], 1.5, 68, 0.18, 58, 78, 0))
+        walk["speed"] = jitter(walk["speed"], 0.4, 62.0, 0.18, 59.0, 65.5)
+        walk["boostPressure"] = jitter(walk["boostPressure"], 0.4, 18.5, 0.18, 16.0, 21.5)
 
         pkt = {"vin": vin, "timestamp": int(time.time() * 1000), "scenario": "CONDENSE_SOURCE"}
         for canon, val in walk.items():
