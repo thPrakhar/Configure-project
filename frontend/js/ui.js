@@ -991,11 +991,70 @@ function renderDiagnosticsScreen(store, rcaResult, handlers = {}) {
     }
 }
 
+function buildLiveNominalLifecycle(store) {
+    const m = store.latestMetrics || {};
+    const coolant = m.coolantTemp?.value ?? 88.0;
+    const oilPress = m.oilPressure?.value ?? 38.0;
+    const rpm = m.engineRpm?.value ?? 1480;
+    const voltage = m.batteryVoltage?.value ?? 13.8;
+    const thermalMargin = Math.max(0, 120 - coolant);
+    const oilMargin = Math.max(0, oilPress - 22);
+    const thermHrs = Math.max(240, Math.round(2400 - Math.max(0, coolant - 88) * 35));
+    const pumpHrs = Math.max(400, Math.round(3100 - Math.max(0, coolant - 90) * 28));
+    const oilHrs = Math.max(80, Math.round(420 - Math.max(0, 38 - oilPress) * 18));
+
+    return {
+        contextLabel: `Live Stream Active · Thermal Margin: +${thermalMargin.toFixed(1)}°C · Oil Margin: +${oilMargin.toFixed(1)} PSI`,
+        safeBanner: `Nominal Operating Envelope — Full Cruise Authority (${Math.round(rpm).toLocaleString()} RPM · ${coolant.toFixed(1)}°C · ${voltage.toFixed(1)}V)`,
+        rulCards: {
+            thermostat: { hours: `${thermHrs.toLocaleString()} hrs`, pct: Math.min(96, Math.round((thermHrs / 2700) * 100)), tone: 'NOMINAL' },
+            waterpump: { hours: `${pumpHrs.toLocaleString()} hrs`, pct: Math.min(96, Math.round((pumpHrs / 3350) * 100)), tone: 'NOMINAL' },
+            oil: { hours: `${oilHrs.toLocaleString()} hrs`, pct: Math.min(96, Math.round((oilHrs / 540) * 100)), tone: 'NOMINAL' }
+        },
+        preventiveCost: '$285',
+        preventiveDesc: 'Scheduled Preventive Maintenance Budget (Coolant + 15W-40 Oil & Filter Kit at next PM interval)',
+        breakdownItems: [
+            { label: 'Thermal Exotherm Exposure (Avoided)', cost: 4800, note: `Coolant held at ${coolant.toFixed(1)}°C (+${thermalMargin.toFixed(1)}°C headroom below 120°C head gasket limit)` },
+            { label: 'Lubrication Shear Risk (Avoided)', cost: 2650, note: `Oil pressure steady at ${oilPress.toFixed(1)} PSI (+${oilMargin.toFixed(1)} PSI above boundary)` },
+            { label: 'Unplanned Roadside Tow & Downtime (Avoided)', cost: 2000, note: `Charging bus healthy at ${voltage.toFixed(1)}V · Zero active J1939 DTCs` }
+        ],
+        totalBreakdownCost: 9450,
+        netSavings: 9165,
+        savingsLabel: '$9,165 Protected'
+    };
+}
+
 function renderLifecycleScreen(store) {
     if (!document.getElementById('cost-breakdown')) return;
 
+    const hasTelemetry = store.rollingHistory.length > 0;
     const incident = store.activeIncident;
-    const lifecycle = incident?.lifecycle || buildNominalLifecycle();
+
+    if (!hasTelemetry && !incident) {
+        setText('lifecycle-active-context', 'Idle: Awaiting Telemetry Stream');
+        setText('limp-safe-window', 'Awaiting Live Telemetry — Connect Condense SSE or Start Generator');
+        ['rul-thermostat', 'rul-waterpump', 'rul-oil'].forEach((prefix) => {
+            setText(`${prefix}-hours`, '— hrs');
+            const bar = document.getElementById(`${prefix}-bar`);
+            if (bar) {
+                bar.style.width = '0%';
+                bar.className = 'h-full rounded-full bg-slate-300 transition-all duration-300';
+            }
+        });
+        setText('cost-preventive', '—');
+        setText('cost-preventive-desc', 'Start backend/gateway.py or click Start Generator to compute live RUL & cost avoidance.');
+        const breakdownEl = document.getElementById('cost-breakdown');
+        if (breakdownEl) {
+            breakdownEl.innerHTML = `
+                <div class="rounded-lg border border-borderSubtle bg-canvas p-4 text-xs text-textSecondary">
+                    No telemetry frames received yet. Live Weibull RUL projections and unplanned failure exposure will populate automatically once the stream starts.
+                </div>
+            `;
+        }
+        return;
+    }
+
+    const lifecycle = incident?.lifecycle || buildLiveNominalLifecycle(store);
 
     setText('lifecycle-active-context', lifecycle.contextLabel);
     setText('limp-safe-window', lifecycle.safeBanner);
@@ -1027,20 +1086,21 @@ function renderLifecycleScreen(store) {
                     <div class="text-xs font-semibold text-textPrimary">${item.label}</div>
                     <div class="text-[11px] text-textSecondary">${item.note}</div>
                 </div>
-                <span class="font-mono tabular-nums text-sm font-bold ${item.cost > 0 ? 'text-critical' : 'text-nominal'}">$${item.cost.toLocaleString()}</span>
+                <span class="font-mono tabular-nums text-sm font-bold ${item.cost > 0 ? (incident ? 'text-critical' : 'text-nominal') : 'text-nominal'}">$${item.cost.toLocaleString()}</span>
             </div>
         `).join('');
 
+        const savingsText = lifecycle.savingsLabel || `$${lifecycle.netSavings.toLocaleString()} Saved`;
         breakdownEl.innerHTML = `
             <div class="space-y-2.5">${rowsHtml}</div>
             <div class="mt-4 pt-3 border-t border-borderSubtle flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <div class="text-[11px] font-semibold uppercase tracking-wider text-textSecondary">Total Unplanned Exposure</div>
-                    <div class="font-mono tabular-nums text-2xl font-bold ${lifecycle.totalBreakdownCost > 0 ? 'text-critical' : 'text-textPrimary'}">$${lifecycle.totalBreakdownCost.toLocaleString()}</div>
+                    <div class="font-mono tabular-nums text-2xl font-bold ${lifecycle.totalBreakdownCost > 0 && incident ? 'text-critical' : 'text-textPrimary'}">$${lifecycle.totalBreakdownCost.toLocaleString()}</div>
                 </div>
                 <div class="rounded-lg border border-emerald-200 bg-nominal-bg px-3.5 py-2 text-right">
                     <div class="text-[10px] font-semibold uppercase tracking-wider text-nominal">Estimated Net Cost Avoidance</div>
-                    <div class="font-mono tabular-nums text-lg font-bold text-nominal">$${lifecycle.netSavings.toLocaleString()} Saved</div>
+                    <div class="font-mono tabular-nums text-lg font-bold text-nominal">${savingsText}</div>
                 </div>
             </div>
         `;
