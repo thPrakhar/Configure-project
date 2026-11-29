@@ -333,28 +333,28 @@ function mountTestDeck() {
                 <span id="sim-sse-status" class="font-mono tabular-nums text-[9px] font-bold text-warning">DISCONNECTED</span>
             </div>
             <button type="button" data-sim-scenario="CONDENSE_LIVE">
-                <span>1. Live Condense Stream</span>
-                <span class="font-mono tabular-nums text-[10px] text-accent">Stage 1</span>
+                <span>1. Normal Live Stream</span>
+                <span class="font-mono tabular-nums text-[10px] text-accent">Live</span>
             </button>
             <button type="button" data-sim-scenario="NORMAL">
-                <span>2. Normal Highway Cruise</span>
+                <span>2. Smooth Highway Cruise</span>
                 <span class="font-mono tabular-nums text-[10px] text-textSecondary">88°C</span>
             </button>
             <button type="button" data-sim-scenario="THERMOSTAT_FAILURE">
-                <span>3. Thermostat Valve Failure</span>
+                <span>3. Engine Overheat (Thermostat)</span>
                 <span class="font-mono tabular-nums text-[10px] text-critical">106.8°C</span>
             </button>
             <button type="button" data-sim-scenario="SENSOR_SHORT">
-                <span>4. Sensor Wiring Short</span>
+                <span>4. Faulty Sensor Wire (Glitch)</span>
                 <span class="font-mono tabular-nums text-[10px] text-warning">128°C Spike</span>
             </button>
             <button type="button" data-sim-scenario="ALTERNATOR_FAILURE">
-                <span>5. Alternator Charging Deficit</span>
+                <span>5. Weak Battery / Alternator</span>
                 <span class="font-mono tabular-nums text-[10px] text-warning">12.1V Sag</span>
             </button>
             <button type="button" data-sim-scenario="RANDOM_FAULT">
-                <span>6. Random Fault Anomaly</span>
-                <span class="font-mono tabular-nums text-[10px] text-accent">Groq AI</span>
+                <span>6. Random Fault (Groq AI)</span>
+                <span class="font-mono tabular-nums text-[10px] text-accent">AI Test</span>
             </button>
         </div>
     `;

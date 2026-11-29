@@ -17,23 +17,23 @@
                         mono: ['JetBrains Mono', 'monospace']
                     },
                     colors: {
-                        canvas: '#090D16',
-                        surface: '#111827',
-                        borderSubtle: '#1E293B',
-                        textPrimary: '#F1F5F9',
-                        textSecondary: '#94A3B8',
-                        accent: '#3B82F6',
+                        canvas: '#F8FAFC',
+                        surface: '#FFFFFF',
+                        borderSubtle: '#E2E8F0',
+                        textPrimary: '#0F172A',
+                        textSecondary: '#64748B',
+                        accent: '#2563EB',
                         nominal: {
-                            DEFAULT: '#34D399',
-                            bg: 'rgba(16, 185, 129, 0.12)'
+                            DEFAULT: '#047857',
+                            bg: '#ECFDF5'
                         },
                         warning: {
-                            DEFAULT: '#FBBF24',
-                            bg: 'rgba(245, 158, 11, 0.12)'
+                            DEFAULT: '#B45309',
+                            bg: '#FFFBEB'
                         },
                         critical: {
-                            DEFAULT: '#F87171',
-                            bg: 'rgba(239, 68, 68, 0.14)'
+                            DEFAULT: '#B91C1C',
+                            bg: '#FEF2F2'
                         }
                     }
                 }
@@ -55,24 +55,30 @@
 
                 <div class="px-3 py-4">
                     <div class="px-2.5 pb-2 text-[10px] font-semibold uppercase tracking-wider text-textSecondary">Console Modules</div>
-                    <nav class="space-y-1">
-                        <a href="twin.html" class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-textSecondary hover:bg-canvas hover:text-textPrimary transition">
+                    <nav class="space-y-1.5">
+                        <a href="twin.html" class="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-medium text-textSecondary hover:bg-canvas hover:text-textPrimary transition">
                             <svg class="h-4 w-4 text-textSecondary shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                             </svg>
-                            <span>Digital Twin &amp; Telemetry</span>
+                            <span>Vehicle Overview</span>
                         </a>
-                        <a href="diagnostics.html" class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-textSecondary hover:bg-canvas hover:text-textPrimary transition">
+                        <a href="diagnostics.html" class="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-medium text-textSecondary hover:bg-canvas hover:text-textPrimary transition">
                             <svg class="h-4 w-4 text-textSecondary shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1010.5 18a7.5 7.5 0 006.15-3.35z" />
                             </svg>
-                            <span>Diagnostic Studio &amp; RCA</span>
+                            <span>Faults &amp; AI Repair</span>
                         </a>
-                        <a href="lifecycle.html" class="flex items-center gap-2.5 rounded-lg border border-blue-200 bg-blue-50/80 px-3 py-2 text-xs font-semibold text-accent">
+                        <a href="lifecycle.html" class="flex items-center gap-2.5 rounded-lg border border-blue-200 bg-blue-50/80 px-3 py-2.5 text-xs font-semibold text-accent">
                             <svg class="h-4 w-4 text-accent shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M3 17l6-6 4 4 8-8m0 0h-5m5 0v5" />
                             </svg>
-                            <span>Predictive Lifecycle</span>
+                            <span>Health &amp; Forecast</span>
+                        </a>
+                        <a href="can-log.html" class="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-medium text-textSecondary hover:bg-canvas hover:text-textPrimary transition">
+                            <svg class="h-4 w-4 text-textSecondary shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16" />
+                            </svg>
+                            <span>CAN Packet Log</span>
                         </a>
                     </nav>
                 </div>
@@ -134,7 +140,7 @@
             </div>
 
             <!-- Main Lifecycle Content -->
-            <main class="flex-1 p-4 sm:p-6 space-y-4 pb-24">
+            <main class="flex-1 p-6 sm:p-8 space-y-6 pb-28 max-w-7xl w-full mx-auto">
                 <!-- Safe Limp-Home Banner Card -->
                 <section class="bg-surface rounded-lg border border-borderSubtle p-5 flex flex-wrap items-center justify-between gap-4">
                     <div>
