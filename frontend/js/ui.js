@@ -411,7 +411,50 @@ function renderCanLog(store, handlers = {}) {
     }
 }
 
+function initCollapsibleSidebar() {
+    const aside = document.querySelector('aside');
+    const header = document.querySelector('header');
+    if (!aside || !header || document.getElementById('btn-toggle-sidebar')) return;
+
+    const btn = document.createElement('button');
+    btn.id = 'btn-toggle-sidebar';
+    btn.type = 'button';
+    btn.title = 'Toggle Navigation Menu';
+    btn.className = 'inline-flex items-center justify-center rounded-lg border border-borderSubtle bg-canvas p-1.5 text-textSecondary hover:text-textPrimary hover:bg-slate-100 transition mr-2 shrink-0';
+    btn.innerHTML = `<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>`;
+
+    const leftGroup = header.firstElementChild;
+    if (leftGroup) {
+        leftGroup.insertBefore(btn, leftGroup.firstChild);
+    }
+
+    const applyState = (collapsed) => {
+        if (collapsed) {
+            aside.classList.add('hidden');
+        } else {
+            aside.classList.remove('hidden');
+        }
+    };
+
+    try {
+        applyState(localStorage.getItem('pf_sidebar_collapsed') === '1');
+    } catch {
+        // ignore storage errors
+    }
+
+    btn.addEventListener('click', () => {
+        const nextCollapsed = !aside.classList.contains('hidden');
+        applyState(nextCollapsed);
+        try {
+            localStorage.setItem('pf_sidebar_collapsed', nextCollapsed ? '1' : '0');
+        } catch {
+            // ignore
+        }
+    });
+}
+
 function renderHeaderAndSidebar(store, health) {
+    initCollapsibleSidebar();
     const v = store.activeVehicle;
     const hasReadings = Object.keys(store.latestMetrics || {}).length > 0;
     setText('sidebar-latency', hasReadings ? `${v.latencyMs}ms` : '--');
@@ -453,7 +496,6 @@ function renderTwinScreen(store, plausibility, health, rcaResult, handlers = {})
     const hasReadings = Object.keys(m).length > 0;
     updateSubsystemRibbon(m, rcaResult);
     renderDynamicTelemetryGrid(m, rcaResult);
-    renderCanLog(store, handlers);
 
     if (!hasReadings) {
         const plausBadge = document.getElementById('plausibility-badge');
@@ -1218,6 +1260,7 @@ function renderLifecycleScreen(store) {
 export function renderAllViews(store, plausibility, health, rcaResult, handlers = {}) {
     renderHeaderAndSidebar(store, health);
     renderTwinScreen(store, plausibility, health, rcaResult, handlers);
+    renderCanLog(store, handlers);
     renderDiagnosticsScreen(store, rcaResult, handlers);
     renderLifecycleScreen(store);
 }
