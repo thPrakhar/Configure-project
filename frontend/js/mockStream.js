@@ -178,6 +178,9 @@ function connectCondenseSse(url) {
                         etaText: `Incident ${payload.incidentId || ''} processed by Condense Stage 4`,
                         possibleReasons: payload.possibleReasons || [],
                         immediateDriverAction: payload.immediateDriverAction || '',
+                        speedCap: payload.speedCap || '',
+                        climateTip: payload.climateTip || '',
+                        serviceWindow: payload.serviceWindow || '',
                         mechanicFixSteps: payload.mechanicFixSteps || [],
                         partsAndTools: payload.partsAndTools || [],
                         sanitizedPayload: payload

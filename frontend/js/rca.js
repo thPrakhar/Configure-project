@@ -943,6 +943,9 @@ export async function generateDiagnosticAdvice(store, rcaResult, endpointUrl = '
             etaText: ai.etaText || fallback.etaText,
             possibleReasons: Array.isArray(ai.possibleReasons) && ai.possibleReasons.length ? ai.possibleReasons : fallback.possibleReasons,
             immediateDriverAction: ai.immediateDriverAction || fallback.immediateDriverAction,
+            speedCap: ai.speedCap || '',
+            climateTip: ai.climateTip || '',
+            serviceWindow: ai.serviceWindow || '',
             mechanicFixSteps: Array.isArray(ai.mechanicFixSteps) && ai.mechanicFixSteps.length ? ai.mechanicFixSteps : fallback.mechanicFixSteps,
             partsAndTools: Array.isArray(ai.partsAndTools) && ai.partsAndTools.length ? ai.partsAndTools : fallback.partsAndTools
         };

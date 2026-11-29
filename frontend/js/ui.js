@@ -1238,12 +1238,20 @@ function renderLifecycleScreen(store) {
     const sev = incident?.severity || 'NOMINAL';
 
     const guideBadge = document.getElementById('driver-guidance-badge');
+    const aiGuide = (incident && store._liveCopilotAdvice?.sourceMode === 'LIVE_AI') ? store._liveCopilotAdvice : null;
     if (guideBadge) {
-        guideBadge.textContent = sev === 'CRITICAL' ? 'DERATE' : (sev === 'WARNING' ? 'CAUTION' : 'NORMAL');
+        const baseText = sev === 'CRITICAL' ? 'DERATE' : (sev === 'WARNING' ? 'CAUTION' : 'NORMAL');
+        guideBadge.textContent = aiGuide ? `GROQ AI · ${baseText}` : baseText;
         guideBadge.className = `rounded px-2 py-0.5 font-mono tabular-nums text-[10px] font-semibold ${getStatusPillClasses(sev === 'CRITICAL' ? 'CRITICAL' : (sev === 'WARNING' ? 'WARNING' : 'NOMINAL'))}`;
     }
 
-    if (incType === 'THERMOSTAT_SEIZURE' || coolant > 102) {
+    if (aiGuide) {
+        setText('driver-guidance-title', aiGuide.headline || 'AI Driver Guidance');
+        setText('driver-guidance-desc', aiGuide.immediateDriverAction || 'Follow Groq AI recommended precautions.');
+        setText('driver-speed-cap', aiGuide.speedCap || (sev === 'CRITICAL' ? '≤ 45 mph / Gentle Throttle' : 'Normal Cruise'));
+        setText('driver-climate-tip', aiGuide.climateTip || 'Minimize Heavy Accessory Load');
+        setText('driver-service-window', aiGuide.serviceWindow || 'Inspect at next service bay');
+    } else if (incType === 'THERMOSTAT_SEIZURE' || coolant > 102) {
         setText('driver-guidance-title', 'Reduce Load & Cool Down');
         setText('driver-guidance-desc', 'Coolant temperature is elevated. Ease off throttle and avoid steep climbs until inspected.');
         setText('driver-speed-cap', '≤ 45 mph / 2,200 RPM');

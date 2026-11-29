@@ -243,6 +243,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
                     "You are a senior passenger car predictive maintenance engineer. "
                     "Analyze this synthetic CAN telemetry summary & fault logs (no PII) and return ONLY valid JSON with keys: "
                     "headline (string), confidenceLabel (string), etaText (string), "
+                    "speedCap (short string), climateTip (short string), serviceWindow (short string), "
                     "possibleReasons (array of 2-3 concise strings explaining why it happened), "
                     "immediateDriverAction (string), "
                     "mechanicFixSteps (array of 2-3 concise strings explaining what to do), "

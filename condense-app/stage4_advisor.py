@@ -127,7 +127,9 @@ def call_groq_optional(incident: Dict[str, Any], fallback: Dict[str, Any]) -> Di
         prompt = (
             "You are a senior passenger car predictive maintenance engineer. "
             "Analyze this live synthetic CAN-bus fault incident and telemetry (no PII) and return ONLY valid JSON with keys: "
-            "headline (string), immediateDriverAction (string), possibleReasons (array of 2-3 concise strings explaining WHY it happened), "
+            "headline (string), immediateDriverAction (string), speedCap (short string e.g. '<= 45 mph / 2,200 RPM'), "
+            "climateTip (short string e.g. 'A/C Off, Heater Max'), serviceWindow (short string e.g. 'Inspect within 20 mins'), "
+            "possibleReasons (array of 2-3 concise strings explaining WHY it happened), "
             "mechanicFixSteps (array of 2-3 concise strings explaining WHAT to do), partsAndTools (array of strings).\n"
             f"Incident & Telemetry: {json.dumps(incident)}"
         )
@@ -159,6 +161,9 @@ def call_groq_optional(incident: Dict[str, Any], fallback: Dict[str, Any]) -> Di
             "sourceLabel": f"Condense Stage 4 Groq AI ({GROQ_MODEL})",
             "headline": parsed.get("headline", fallback["headline"]),
             "immediateDriverAction": parsed.get("immediateDriverAction", fallback["immediateDriverAction"]),
+            "speedCap": parsed.get("speedCap", ""),
+            "climateTip": parsed.get("climateTip", ""),
+            "serviceWindow": parsed.get("serviceWindow", ""),
             "possibleReasons": parsed.get("possibleReasons", fallback["possibleReasons"]),
             "mechanicFixSteps": parsed.get("mechanicFixSteps", fallback["mechanicFixSteps"]),
             "partsAndTools": parsed.get("partsAndTools", fallback["partsAndTools"]),
