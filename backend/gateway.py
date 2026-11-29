@@ -24,7 +24,7 @@ load_dotenv(BASE_DIR / ".env")
 
 import sys
 sys.path.insert(0, str(BASE_DIR / "backend"))
-from producer import build_packet  # noqa: E402
+from producer import build_packet, generate_random_fault_targets  # noqa: E402
 
 BOOTSTRAP = os.getenv("KAFKA_BOOTSTRAP", "20.219.168.118:9093")
 SECURITY_PROTOCOL = os.getenv("KAFKA_SECURITY_PROTOCOL", "SASL_PLAINTEXT")
@@ -248,8 +248,10 @@ class GatewayHandler(BaseHTTPRequestHandler):
             mode = body.get("mode")
             with scenario_lock:
                 # CONDENSE_LIVE / RANDOM_CAN / None -> return to Stage 1 Condense live stream
-                active_scenario["mode"] = mode if mode in ("NORMAL", "THERMOSTAT_FAILURE", "SENSOR_SHORT", "ALTERNATOR_FAILURE") else None
+                active_scenario["mode"] = mode if mode in ("NORMAL", "THERMOSTAT_FAILURE", "SENSOR_SHORT", "ALTERNATOR_FAILURE", "RANDOM_FAULT") else None
                 active_scenario["step"] = 0
+                if active_scenario["mode"] == "RANDOM_FAULT":
+                    walk_state["_random_fault"] = generate_random_fault_targets()
                 if active_scenario["mode"] is None:
                     latest_state["incident"] = None
                     latest_state["prescription"] = None

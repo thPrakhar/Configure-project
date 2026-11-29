@@ -126,18 +126,9 @@ function _doEvaluateAndRender() {
         },
         onAnalyzeCopilot: async () => {
             const btn = document.getElementById('btn-ai-diagnose');
-            if (btn) {
-                btn.disabled = true;
-                btn.classList.add('opacity-60', 'cursor-wait');
-                btn.textContent = 'Analyzing with Groq AI...';
-            }
-            const endpoint = (store.copilotEndpoint || '/api/diagnose').trim();
-            store._liveCopilotAdvice = await generateDiagnosticAdvice(store, rcaResult, endpoint);
-            if (btn) {
-                btn.disabled = false;
-                btn.classList.remove('opacity-60', 'cursor-wait');
-                btn.textContent = 'Analyze with Groq AI';
-            }
+            if (btn) btn.textContent = 'Analyzing...';
+            store._liveCopilotAdvice = await generateDiagnosticAdvice(store, rcaResult, store.copilotEndpoint);
+            if (btn) btn.textContent = 'Analyze with Groq AI';
             evaluateAndRender();
         }
     });
@@ -360,6 +351,10 @@ function mountTestDeck() {
             <button type="button" data-sim-scenario="ALTERNATOR_FAILURE">
                 <span>5. Alternator Charging Deficit</span>
                 <span class="font-mono tabular-nums text-[10px] text-warning">12.1V Sag</span>
+            </button>
+            <button type="button" data-sim-scenario="RANDOM_FAULT">
+                <span>6. Random Fault Anomaly</span>
+                <span class="font-mono tabular-nums text-[10px] text-accent">Groq AI</span>
             </button>
         </div>
     `;

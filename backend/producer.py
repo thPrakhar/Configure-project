@@ -49,6 +49,36 @@ def make_producer() -> KafkaProducer:
     )
 
 
+def generate_random_fault_targets() -> dict:
+    """
+    Generate a novel multi-sensor fault profile that avoids hardcoded INC-01 / INC-S1 / INC-E1
+    signatures so Condense Stage 3 routes INC-A1 (GENERAL_ANOMALY) and Groq AI must reason
+    over the telemetry from scratch.
+    """
+    base = {
+        "coolantTemp": 90.0,
+        "radiatorDelta": 14.2,
+        "oilPressure": 38.0,
+        "oilTemp": 95.0,
+        "batteryVoltage": 13.8,
+        "engineRpm": 1520,
+        "engineLoad": 72,
+        "speed": 61.0,
+        "boostPressure": 18.5,
+    }
+    anomalies = [
+        ("oilPressure", lambda: round(random.uniform(14.5, 17.8), 1)),
+        ("oilTemp", lambda: round(random.uniform(126.0, 134.0), 1)),
+        ("boostPressure", lambda: round(random.uniform(3.2, 6.8), 1)),
+        ("engineLoad", lambda: random.randint(94, 98)),
+        ("engineRpm", lambda: random.randint(2450, 2620)),
+        ("coolantTemp", lambda: round(random.uniform(105.5, 111.0), 1)),
+    ]
+    for key, fn in random.sample(anomalies, random.choice([2, 3])):
+        base[key] = fn()
+    return base
+
+
 def build_packet(mode: str, step: int, walk: dict) -> dict:
     ts = int(time.time() * 1000)
     phase = step * 0.45
@@ -93,6 +123,21 @@ def build_packet(mode: str, step: int, walk: dict) -> dict:
             "engineLoad": 72,
             "speed": 62.0,
             "boostPressure": 18.5,
+        }
+    elif mode == "RANDOM_FAULT":
+        targets = walk.get("_random_fault") or generate_random_fault_targets()
+        walk["_random_fault"] = targets
+        progress = min(1.0, step / 4.0)
+        values = {
+            "coolantTemp": round(90.0 + (targets["coolantTemp"] - 90.0) * progress + math.sin(phase) * 0.25, 1),
+            "radiatorDelta": round(targets["radiatorDelta"] + math.cos(phase) * 0.2, 1),
+            "oilPressure": round(38.0 + (targets["oilPressure"] - 38.0) * progress + math.sin(phase) * 0.25, 1),
+            "oilTemp": round(95.0 + (targets["oilTemp"] - 95.0) * progress + math.cos(phase) * 0.25, 1),
+            "batteryVoltage": round(targets["batteryVoltage"], 1),
+            "engineRpm": int(1520 + (targets["engineRpm"] - 1520) * progress),
+            "engineLoad": int(72 + (targets["engineLoad"] - 72) * progress),
+            "speed": round(targets["speed"] + math.sin(phase * 0.5) * 0.4, 1),
+            "boostPressure": round(18.5 + (targets["boostPressure"] - 18.5) * progress + math.cos(phase) * 0.2, 1),
         }
     elif mode == "NORMAL":
         values = {
