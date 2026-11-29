@@ -15,7 +15,28 @@ from common import (
     wait_for_password,
 )
 
+"""
+Condense Stage 3: fmea-incident-router (Transform: Fault & Anomaly Detector)
+Consumes stack-overflowed_telemetry-normalized, evaluates deterministic FMEA
+signatures, and routes latched incidents to stack-overflowed_incidents.
+"""
+
+import time
+from typing import Any, Dict, Optional
+
+from common import (
+    TOPIC_INCIDENTS,
+    TOPIC_TELEMETRY_NORM,
+    make_consumer,
+    make_producer,
+    wait_for_password,
+)
+
 GROUP_ID = "stack-overflowed_stage3-fmea"
+
+# Consecutive-frame counters — prevents noise spikes from flooding incidents topic
+_CONSEC: Dict[str, int] = {}
+LATCH_FRAMES = 3   # an incident must be detected for N consecutive frames before routing
 
 
 def evaluate_fmea(enriched: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -31,6 +52,7 @@ def evaluate_fmea(enriched: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     rpm_val = values.get("engineRpm", 1480)
     oil_val = values.get("oilPressure", 38.0)
 
+    # --- INC-S1: sensor short / harness fault (immediate — physical impossibility) ---
     if sensor_fault:
         return {
             "id": "INC-S1",
@@ -47,6 +69,7 @@ def evaluate_fmea(enriched: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             "features": features,
         }
 
+    # --- INC-01: thermostat seizure (coolant high + radiator delta collapsed) ---
     if c_val is not None and r_val is not None and c_val > 102 and r_val < 3.0 and 1000 <= rpm_val <= 2200:
         return {
             "id": "INC-01",
@@ -65,6 +88,7 @@ def evaluate_fmea(enriched: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             "features": features,
         }
 
+    # --- INC-E1: alternator failure (voltage sag at road speed) ---
     v_val = values.get("batteryVoltage")
     if v_val is not None and v_val < 12.6 and rpm_val >= 1000:
         return {
@@ -81,21 +105,32 @@ def evaluate_fmea(enriched: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             "features": features,
         }
 
+    # --- INC-A1 / ADV-01: multi-sensor correlation ---
+    # Only fire after LATCH_FRAMES consecutive anomaly frames to suppress jitter noise.
     anomalies = [k for k, m in metrics.items() if m.get("status") in ("CRITICAL", "WARNING")]
     has_crit = any(metrics[k].get("status") == "CRITICAL" for k in anomalies)
-    if has_crit or len(anomalies) >= 2:
-        return {
-            "id": "INC-A1" if has_crit else "ADV-01",
-            "vin": vin,
-            "timestamp": ts,
-            "type": "GENERAL_ANOMALY",
-            "severity": "CRITICAL" if has_crit else "WARNING",
-            "statusTag": f"{'CRITICAL' if has_crit else 'WARNING'}: MULTI-SENSOR CORRELATION",
-            "anomalies": anomalies,
-            "values": values,
-            "metrics": metrics,
-            "features": features,
-        }
+    trigger_key = "MULTI_CRIT" if has_crit else ("MULTI_WARN" if len(anomalies) >= 2 else None)
+
+    # Reset all keys that are no longer active
+    for key in list(_CONSEC.keys()):
+        if key != trigger_key:
+            _CONSEC[key] = 0
+
+    if trigger_key:
+        _CONSEC[trigger_key] = _CONSEC.get(trigger_key, 0) + 1
+        if _CONSEC[trigger_key] >= LATCH_FRAMES:
+            return {
+                "id": "INC-A1" if has_crit else "ADV-01",
+                "vin": vin,
+                "timestamp": ts,
+                "type": "GENERAL_ANOMALY",
+                "severity": "CRITICAL" if has_crit else "WARNING",
+                "statusTag": f"{'CRITICAL' if has_crit else 'WARNING'}: MULTI-SENSOR CORRELATION",
+                "anomalies": anomalies,
+                "values": values,
+                "metrics": metrics,
+                "features": features,
+            }
 
     return None
 

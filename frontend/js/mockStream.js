@@ -69,16 +69,16 @@ function jitter(current, stepSize, mean, pullStrength, min, max, decimals = 1) {
 function buildRandomCanPayload() {
     const timestamp = Date.now();
 
-    // Realistic bounded random walk across all 9 sensors in all 4 categories
-    randomWalk.coolantTemp = jitter(randomWalk.coolantTemp, 1.4, 90.0, 0.08, 82.0, 101.2, 1);
-    randomWalk.radiatorDelta = jitter(randomWalk.radiatorDelta, 1.1, 13.5, 0.12, 6.8, 19.5, 1);
-    randomWalk.oilPressure = jitter(randomWalk.oilPressure, 1.6, 37.5, 0.12, 23.0, 48.0, 1);
-    randomWalk.oilTemp = jitter(randomWalk.oilTemp, 1.0, 96.0, 0.08, 86.0, 112.5, 1);
-    randomWalk.batteryVoltage = jitter(randomWalk.batteryVoltage, 0.15, 13.8, 0.25, 13.1, 14.5, 1);
-    randomWalk.engineRpm = Math.round(jitter(randomWalk.engineRpm, 95, 1520, 0.14, 1100, 1980, 0));
-    randomWalk.engineLoad = Math.round(jitter(randomWalk.engineLoad, 6, 70, 0.14, 38, 89, 0));
-    randomWalk.speed = jitter(randomWalk.speed, 2.2, 62.0, 0.14, 48.0, 76.5, 1);
-    randomWalk.boostPressure = jitter(randomWalk.boostPressure, 2.5, 19.0, 0.14, 8.0, 34.0, 1);
+    // Realistic bounded random walk — tightly smoothed to match Condense Stage 1 jitter bands
+    randomWalk.coolantTemp = jitter(randomWalk.coolantTemp, 0.25, 90.0, 0.08, 86.0, 98.0, 1);
+    randomWalk.radiatorDelta = jitter(randomWalk.radiatorDelta, 0.3, 13.5, 0.12, 10.0, 17.5, 1);
+    randomWalk.oilPressure = jitter(randomWalk.oilPressure, 0.3, 37.5, 0.12, 34.5, 42.0, 1);
+    randomWalk.oilTemp = jitter(randomWalk.oilTemp, 0.3, 96.0, 0.08, 91.0, 102.0, 1);
+    randomWalk.batteryVoltage = jitter(randomWalk.batteryVoltage, 0.05, 13.8, 0.25, 13.5, 14.2, 1);
+    randomWalk.engineRpm = Math.round(jitter(randomWalk.engineRpm, 25, 1520, 0.14, 1420, 1600, 0));
+    randomWalk.engineLoad = Math.round(jitter(randomWalk.engineLoad, 2, 70, 0.14, 62, 78, 0));
+    randomWalk.speed = jitter(randomWalk.speed, 0.5, 62.0, 0.14, 59.0, 65.5, 1);
+    randomWalk.boostPressure = jitter(randomWalk.boostPressure, 0.4, 19.0, 0.14, 16.5, 21.5, 1);
 
     const packet = { timestamp };
     for (const [canonical, val] of Object.entries(randomWalk)) {
@@ -345,9 +345,12 @@ function evaluateAndRender() {
 }
 
 function runTick() {
-    if (store.streamSource === 'CONDENSE_SSE' || store.streamPaused) return;
+    // In CONDENSE_SSE mode: only tick if a local scenario override is active
+    if (store.streamSource === 'CONDENSE_SSE' && store.scenarioMode === 'RANDOM_CAN') return;
+    if (store.streamPaused && store.streamSource !== 'CONDENSE_SSE') return;
     store.scenarioStep += 1;
     const raw = buildCanPayloadForTick(store.scenarioMode, store.scenarioStep, store.scenarioStep);
+    if (!raw || typeof raw !== 'object') return;
     const normalized = normalizePayload(raw);
     pushTelemetryFrame(normalized, store.scenarioMode, raw);
     evaluateAndRender();
@@ -465,20 +468,16 @@ function triggerScenario(mode) {
     store.streamPaused = false;
     store.inspectedHistoryId = null;
     store._liveCopilotAdvice = null;
+
+    // In Condense SSE mode: disconnect SSE and run scenario locally for immediate visual feedback
     if (store.streamSource === 'CONDENSE_SSE') {
-        if (mode === 'RANDOM_CAN' || mode === 'NORMAL') {
-            setActiveIncident(null);
-            store._condenseStage2 = null;
-        }
-        const base = (store.condenseStreamUrl || 'http://127.0.0.1:8080/api/stream').replace(/\/api\/stream.*$/, '');
-        fetch(`${base}/api/scenario`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ mode })
-        }).catch(() => {});
-        setScenarioMode(mode, 0);
-        evaluateAndRender();
-        return;
+        disconnectCondenseSse();
+        store.streamSource = 'SIMULATOR';
+        store._condenseStage2 = null;
+        setActiveIncident(null);
+        clearTelemetryReadings();
+        persistState();
+        // Fall through to local scenario injection below
     }
     if (mode === 'RANDOM_CAN') {
         resetToModeStore('RANDOM_CAN');
@@ -655,6 +654,9 @@ function mountTestDeck() {
                 clearTelemetryReadings();
             } else if (store.streamSource === 'CONDENSE_SSE') {
                 connectCondenseSse(store.condenseStreamUrl);
+            } else {
+                // SIMULATOR mode: kick off a tick immediately so UI responds at once
+                runTick();
             }
             persistState();
             evaluateAndRender();

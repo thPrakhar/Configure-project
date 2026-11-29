@@ -28,7 +28,7 @@ function createInitialState() {
         packetSeq: 0,
         streamPaused: true,
         logCategoryFilter: 'ALL',
-        streamSource: 'CONDENSE_SSE',
+        streamSource: 'SIMULATOR',
         condenseStreamUrl: 'http://127.0.0.1:8080/api/stream',
         copilotEndpoint: '/api/diagnose',
         inspectedHistoryId: null,
