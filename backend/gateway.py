@@ -102,7 +102,7 @@ def kafka_consumer_loop():
                 sasl_mechanism=SASL_MECHANISM,
                 sasl_plain_username=USERNAME,
                 sasl_plain_password=PASSWORD,
-                group_id=GROUP_ID,
+                group_id=f"{GROUP_ID}-{os.getpid()}",
                 auto_offset_reset="latest",
                 value_deserializer=lambda v: json.loads(v.decode("utf-8")),
             )
