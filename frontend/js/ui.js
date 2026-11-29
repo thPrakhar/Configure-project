@@ -1329,13 +1329,37 @@ function renderLifecycleScreen(store) {
 }
 
 function renderFaultAlertBanner(store) {
-    // Diagnostics page already renders the full incident hero card
-    if (document.getElementById('rca-incident-title')) return;
     const main = document.querySelector('main');
     if (!main) return;
 
     let banner = document.getElementById('pf-fault-banner');
     const inc = store.activeIncident;
+    const hasReadings = (store.rollingHistory || []).length > 0;
+
+    if (!hasReadings) {
+        if (!banner) {
+            banner = document.createElement('div');
+            banner.id = 'pf-fault-banner';
+            main.insertBefore(banner, main.firstChild);
+        }
+        banner.className = 'rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 flex flex-wrap items-center justify-between gap-3';
+        banner.innerHTML = `
+            <div class="flex items-center gap-3 min-w-0">
+                <span class="h-2.5 w-2.5 rounded-full bg-accent shrink-0"></span>
+                <div class="text-xs text-textPrimary">
+                    <span class="font-semibold">Ready to connect:</span> Click <span class="font-semibold text-accent">Start Live Stream</span> in the top-right bar to stream live car telemetry from Condense, then open <span class="font-semibold">Test Faults</span> (bottom-right) to simulate issues.
+                </div>
+            </div>
+        `;
+        return;
+    }
+
+    // Diagnostics page already renders the full incident hero card
+    if (document.getElementById('rca-incident-title')) {
+        if (banner) banner.classList.add('hidden');
+        return;
+    }
+
     if (!inc || (inc.severity !== 'CRITICAL' && inc.severity !== 'WARNING')) {
         if (banner) banner.classList.add('hidden');
         return;

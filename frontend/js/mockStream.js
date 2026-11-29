@@ -335,7 +335,6 @@ function mountTestDeck() {
                 <span id="sim-packet-seq" class="rounded bg-canvas border border-borderSubtle px-1 py-0.5 font-mono tabular-nums text-[9px] text-textSecondary">PKT #0</span>
             </div>
             <div class="flex items-center gap-1">
-                <button id="sim-toggle-pause" type="button">Start Stream</button>
                 <button id="sim-toggle-collapse" type="button" class="rounded border border-borderSubtle bg-canvas px-2 py-0.5 font-mono tabular-nums text-[10px] font-medium text-textPrimary hover:bg-slate-100">Test Faults</button>
             </div>
         </div>

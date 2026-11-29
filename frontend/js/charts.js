@@ -39,6 +39,7 @@ export function updateRollingTelemetryChart(rollingHistory = [], baselineCoolant
                     {
                         label: 'Coolant Temp (°C)',
                         data: coolantData,
+                        yAxisID: 'y',
                         borderColor: '#DC2626',
                         backgroundColor: 'rgba(220, 38, 38, 0.06)',
                         borderWidth: 2,
@@ -50,6 +51,7 @@ export function updateRollingTelemetryChart(rollingHistory = [], baselineCoolant
                     {
                         label: `Baseline (${baselineCoolant.toFixed(1)}°C)`,
                         data: baselineData,
+                        yAxisID: 'y',
                         borderColor: '#94A3B8',
                         borderWidth: 1.5,
                         borderDash: [6, 4],
@@ -59,6 +61,7 @@ export function updateRollingTelemetryChart(rollingHistory = [], baselineCoolant
                     {
                         label: 'Oil Pressure (PSI)',
                         data: oilData,
+                        yAxisID: 'y1',
                         borderColor: '#0891B2',
                         backgroundColor: 'rgba(8, 145, 178, 0.06)',
                         borderWidth: 2,
@@ -96,11 +99,26 @@ export function updateRollingTelemetryChart(rollingHistory = [], baselineCoolant
                         }
                     },
                     y: {
+                        type: 'linear',
+                        position: 'left',
                         min: 20,
                         max: 135,
+                        title: { display: true, text: '°C', color: '#DC2626', font: { family: 'JetBrains Mono', size: 10 } },
                         grid: { color: '#E2E8F0' },
                         ticks: {
                             color: '#64748B',
+                            font: { family: 'JetBrains Mono', size: 10 }
+                        }
+                    },
+                    y1: {
+                        type: 'linear',
+                        position: 'right',
+                        min: 0,
+                        max: 60,
+                        title: { display: true, text: 'PSI', color: '#0891B2', font: { family: 'JetBrains Mono', size: 10 } },
+                        grid: { drawOnChartArea: false },
+                        ticks: {
+                            color: '#0891B2',
                             font: { family: 'JetBrains Mono', size: 10 }
                         }
                     }
@@ -230,6 +248,7 @@ export function renderBlackboxReplay(frames = [], initialOffset = 0, onCursorCha
                     {
                         label: 'Engine Coolant (°C)',
                         data: coolantData,
+                        yAxisID: 'y',
                         borderColor: '#DC2626',
                         borderWidth: 2,
                         tension: 0.2,
@@ -238,6 +257,7 @@ export function renderBlackboxReplay(frames = [], initialOffset = 0, onCursorCha
                     {
                         label: 'Oil Pressure (PSI)',
                         data: oilData,
+                        yAxisID: 'y1',
                         borderColor: '#0891B2',
                         borderWidth: 1.8,
                         tension: 0.2,
@@ -246,6 +266,7 @@ export function renderBlackboxReplay(frames = [], initialOffset = 0, onCursorCha
                     {
                         label: 'Radiator Core ΔT (°C)',
                         data: radData,
+                        yAxisID: 'y',
                         borderColor: '#059669',
                         borderWidth: 1.8,
                         tension: 0.2,
@@ -284,11 +305,26 @@ export function renderBlackboxReplay(frames = [], initialOffset = 0, onCursorCha
                         }
                     },
                     y: {
+                        type: 'linear',
+                        position: 'left',
                         min: 0,
                         max: 135,
+                        title: { display: true, text: '°C', color: '#DC2626', font: { family: 'JetBrains Mono', size: 10 } },
                         grid: { color: '#E2E8F0' },
                         ticks: {
                             color: '#64748B',
+                            font: { family: 'JetBrains Mono', size: 10 }
+                        }
+                    },
+                    y1: {
+                        type: 'linear',
+                        position: 'right',
+                        min: 0,
+                        max: 60,
+                        title: { display: true, text: 'PSI', color: '#0891B2', font: { family: 'JetBrains Mono', size: 10 } },
+                        grid: { drawOnChartArea: false },
+                        ticks: {
+                            color: '#0891B2',
                             font: { family: 'JetBrains Mono', size: 10 }
                         }
                     }
