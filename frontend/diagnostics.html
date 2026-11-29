@@ -167,15 +167,6 @@
                             </button>
                         </div>
 
-                        <!-- Telemetry Retention -->
-                        <div class="bg-surface rounded-lg border border-borderSubtle p-4">
-                            <div class="flex items-center justify-between">
-                                <span class="text-[11px] font-semibold uppercase tracking-wider text-textSecondary">Telemetry Retention</span>
-                                <span class="font-mono tabular-nums text-[10px] font-semibold text-accent">60S BLACKBOX</span>
-                            </div>
-                            <p class="mt-2 text-xs text-textSecondary">Continuous rolling ring buffer cached: <span class="font-mono tabular-nums font-semibold text-textPrimary">60.00s</span> prior to fail trigger.</p>
-                        </div>
-
                         <!-- Subsystem Status -->
                         <div class="bg-surface rounded-lg border border-borderSubtle p-4 space-y-2.5">
                             <div class="text-[11px] font-semibold uppercase tracking-wider text-textSecondary">Subsystem Status</div>
@@ -277,32 +268,17 @@
                             </div>
                         </div>
 
-                        <!-- Diagnostic Copilot & Repair Advisor (Deterministic Fallback + Optional Backend Proxy) -->
+                        <!-- Diagnostic Copilot & Repair Advisor (Condense Stage 4 + On-Demand Groq AI) -->
                         <div id="ai-copilot-card" class="bg-surface rounded-lg border border-borderSubtle p-5 space-y-4">
                             <div class="flex flex-wrap items-center justify-between gap-3">
                                 <div>
                                     <div class="flex flex-wrap items-center gap-2">
-                                        <h2 class="text-sm font-bold text-textPrimary">Diagnostic Copilot &amp; Repair Advisor</h2>
-                                        <span id="copilot-mode-badge" class="rounded border border-emerald-200 bg-nominal-bg px-2 py-0.5 font-mono tabular-nums text-[10px] font-semibold text-nominal">Deterministic FMEA Engine (Zero-Key Fallback)</span>
+                                        <h2 class="text-sm font-bold text-textPrimary">AI Fault Diagnostics &amp; Fix Plan</h2>
+                                        <span id="copilot-mode-badge" class="rounded border border-emerald-200 bg-nominal-bg px-2 py-0.5 font-mono tabular-nums text-[10px] font-semibold text-nominal">Awaiting Telemetry</span>
                                     </div>
-                                    <p class="mt-0.5 text-xs text-textSecondary">Synthesizes root causes, driver directives, and repair checklists from live CAN features — zero API keys in browser.</p>
+                                    <p class="mt-0.5 text-xs text-textSecondary">Click the button to analyze live fault telemetry with Groq AI — why it happened &amp; what to do.</p>
                                 </div>
-                                <div class="flex items-center gap-2">
-                                    <button id="btn-toggle-ai-config" type="button" class="rounded-lg border border-borderSubtle bg-canvas px-2.5 py-1.5 font-mono tabular-nums text-[11px] font-medium text-textSecondary hover:text-textPrimary">Proxy Endpoint</button>
-                                    <button id="btn-ai-diagnose" type="button" class="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 transition">Refresh Fix Plan</button>
-                                </div>
-                            </div>
-
-                            <!-- Optional Proxy Endpoint Config (No API key input; server holds keys in env vars) -->
-                            <div id="copilot-config-panel" class="hidden rounded-lg border border-borderSubtle bg-canvas p-3 space-y-2">
-                                <div class="flex flex-wrap items-center justify-between gap-2">
-                                    <label for="copilot-endpoint-input" class="font-mono tabular-nums text-[11px] font-semibold text-textPrimary">Optional Backend Proxy URL (e.g., /api/diagnose)</label>
-                                    <span class="font-mono tabular-nums text-[10px] text-textSecondary">Leave blank for standalone deterministic fallback</span>
-                                </div>
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <input id="copilot-endpoint-input" type="text" placeholder="http://127.0.0.1:8081/api/diagnose" class="flex-1 min-w-[220px] rounded-md border border-borderSubtle bg-surface px-2.5 py-1.5 font-mono tabular-nums text-xs text-textPrimary focus:outline-none focus:border-accent" />
-                                    <button id="btn-save-ai-endpoint" type="button" class="rounded-md border border-borderSubtle bg-surface px-3 py-1.5 text-xs font-semibold text-textPrimary hover:bg-slate-100">Apply</button>
-                                </div>
+                                <button id="btn-ai-diagnose" type="button" class="rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition">Analyze with Groq AI</button>
                             </div>
 
                             <!-- Headline + Predictive ETA -->
@@ -317,11 +293,11 @@
                             <!-- Possible Reasons + Repair Steps -->
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div class="rounded-lg border border-borderSubtle bg-canvas p-3.5 space-y-2">
-                                    <div class="text-[11px] font-semibold uppercase tracking-wider text-textSecondary">Possible Reasons &amp; Evidence</div>
+                                    <div class="text-[11px] font-semibold uppercase tracking-wider text-textSecondary">Why It Happened</div>
                                     <ul id="copilot-reasons" class="space-y-1.5 text-xs text-textPrimary list-disc pl-4"></ul>
                                 </div>
                                 <div class="rounded-lg border border-borderSubtle bg-canvas p-3.5 space-y-2">
-                                    <div class="text-[11px] font-semibold uppercase tracking-wider text-textSecondary">Recommended Fix Steps</div>
+                                    <div class="text-[11px] font-semibold uppercase tracking-wider text-textSecondary">What To Do (Fix Steps)</div>
                                     <ol id="copilot-fix-steps" class="space-y-1.5 text-xs text-textPrimary list-decimal pl-4"></ol>
                                 </div>
                             </div>
@@ -329,19 +305,14 @@
                             <!-- Driver Directive + Parts -->
                             <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
                                 <div class="md:col-span-7 rounded-lg border border-amber-200 bg-warning-bg p-3">
-                                    <div class="text-[10px] font-bold uppercase tracking-wider text-warning">Immediate Driver / Dispatch Directive</div>
+                                    <div class="text-[10px] font-bold uppercase tracking-wider text-warning">Immediate Driver Action</div>
                                     <p id="copilot-driver-action" class="mt-1 text-xs text-textPrimary"></p>
                                 </div>
                                 <div class="md:col-span-5 rounded-lg border border-borderSubtle bg-canvas p-3">
-                                    <div class="text-[10px] font-bold uppercase tracking-wider text-textSecondary">Parts &amp; Tools Checklist</div>
+                                    <div class="text-[10px] font-bold uppercase tracking-wider text-textSecondary">Parts &amp; Tools</div>
                                     <div id="copilot-parts" class="mt-1.5 flex flex-wrap gap-1.5"></div>
                                 </div>
                             </div>
-
-                            <details class="rounded-lg border border-borderSubtle bg-canvas px-3 py-2 text-xs">
-                                <summary class="cursor-pointer font-mono tabular-nums text-[11px] font-semibold text-textSecondary">Inspect Sanitized Telemetry Context (Zero PII / Zero Keys)</summary>
-                                <pre id="copilot-payload-preview" class="mt-2 overflow-x-auto font-mono tabular-nums text-[11px] text-textPrimary"></pre>
-                            </details>
                         </div>
 
                         <!-- 60-Second Replay Card -->

@@ -128,7 +128,7 @@ function _doEvaluateAndRender() {
             const btn = document.getElementById('btn-ai-diagnose');
             if (btn) btn.textContent = 'Analyzing...';
             store._liveCopilotAdvice = await generateDiagnosticAdvice(store, rcaResult, store.copilotEndpoint);
-            if (btn) btn.textContent = 'Refresh Fix Plan';
+            if (btn) btn.textContent = 'Analyze with Groq AI';
             evaluateAndRender();
         }
     });
@@ -328,15 +328,9 @@ function mountTestDeck() {
             </div>
         </div>
         <div id="sim-deck-body" class="mt-2.5 space-y-1.5">
-            <div class="rounded-md border border-borderSubtle bg-canvas p-2 space-y-1.5">
-                <div class="flex items-center justify-between">
-                    <span class="font-mono tabular-nums text-[9px] uppercase text-textSecondary">Condense SSE</span>
-                    <span id="sim-sse-status" class="font-mono tabular-nums text-[9px] font-bold text-warning">DISCONNECTED</span>
-                </div>
-                <div class="flex items-center gap-1">
-                    <input id="sim-sse-url" type="text" class="flex-1 min-w-0 rounded border border-borderSubtle bg-surface px-1.5 py-1 font-mono tabular-nums text-[10px] text-textPrimary" />
-                    <button id="sim-sse-connect" type="button" class="rounded bg-accent px-2 py-1 font-mono text-[10px] font-semibold text-white">Go</button>
-                </div>
+            <div class="flex items-center justify-between px-1 pb-0.5">
+                <span class="font-mono tabular-nums text-[9px] uppercase text-textSecondary">Condense Pipeline</span>
+                <span id="sim-sse-status" class="font-mono tabular-nums text-[9px] font-bold text-warning">DISCONNECTED</span>
             </div>
             <button type="button" data-sim-scenario="CONDENSE_LIVE">
                 <span>1. Live Condense Stream</span>
