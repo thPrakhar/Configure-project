@@ -158,8 +158,14 @@
                     </div>
                 </section>
 
+                <!-- In-Page Tabs (Zero-Scroll Focused View) -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" data-pf-tab="life-guidance" data-pf-group="life" class="rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-white transition">Driver Guidance &amp; RUL</button>
+                    <button type="button" data-pf-tab="life-forecast" data-pf-group="life" class="rounded-lg border border-borderSubtle bg-surface px-3.5 py-2 text-xs font-medium text-textSecondary hover:text-textPrimary hover:bg-canvas transition">Thermal Forecast &amp; Sliders</button>
+                </div>
+
                 <!-- Component Remaining Useful Life (RUL) Grid -->
-                <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <section data-pf-panel="life-guidance" data-pf-group="life" class="grid grid-cols-1 lg:grid-cols-3 gap-4">
                     <!-- Thermostat Assembly RUL (Primary Target) -->
                     <div class="bg-surface rounded-lg border border-borderSubtle p-5 flex flex-col justify-between">
                         <div>
@@ -216,7 +222,7 @@
                 </section>
 
                 <!-- Interactive Thermal Drift & What-If Prognostics Simulator -->
-                <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                <section data-pf-panel="life-forecast" data-pf-group="life" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-4">
                     <div class="lg:col-span-4 bg-surface rounded-lg border border-borderSubtle p-5 space-y-4">
                         <div class="flex items-center justify-between">
                             <div>
@@ -282,7 +288,7 @@
                 </section>
 
                 <!-- Driver Guidance & Live Subsystem Stress (Zero Fake Cost Numbers) -->
-                <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <section data-pf-panel="life-guidance" data-pf-group="life" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
                     <!-- Driver Guidance Card -->
                     <div class="lg:col-span-5 bg-surface rounded-lg border border-borderSubtle p-5 flex flex-col justify-between">
                         <div>

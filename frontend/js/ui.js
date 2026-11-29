@@ -453,8 +453,32 @@ function initCollapsibleSidebar() {
     });
 }
 
+function initPageTabs() {
+    const tabBtns = document.querySelectorAll('[data-pf-tab]');
+    if (!tabBtns.length) return;
+    tabBtns.forEach((btn) => {
+        if (btn.dataset.bound) return;
+        btn.dataset.bound = 'true';
+        btn.addEventListener('click', () => {
+            const group = btn.dataset.pfGroup || 'default';
+            const targetId = btn.dataset.pfTab;
+            document.querySelectorAll(`[data-pf-tab][data-pf-group="${group}"]`).forEach((b) => {
+                const active = b.dataset.pfTab === targetId;
+                b.className = active
+                    ? 'rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-white transition'
+                    : 'rounded-lg border border-borderSubtle bg-surface px-3.5 py-2 text-xs font-medium text-textSecondary hover:text-textPrimary hover:bg-canvas transition';
+            });
+            document.querySelectorAll(`[data-pf-panel][data-pf-group="${group}"]`).forEach((p) => {
+                p.classList.toggle('hidden', p.dataset.pfPanel !== targetId);
+            });
+            window.dispatchEvent(new Event('resize'));
+        });
+    });
+}
+
 function renderHeaderAndSidebar(store, health) {
     initCollapsibleSidebar();
+    initPageTabs();
     const v = store.activeVehicle;
     const hasReadings = Object.keys(store.latestMetrics || {}).length > 0;
     setText('sidebar-latency', hasReadings ? `${v.latencyMs}ms` : '--');

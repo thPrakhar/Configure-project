@@ -245,8 +245,15 @@
                             </div>
                         </div>
 
+                        <!-- In-Page Tabs (Zero-Scroll Focused View) -->
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" data-pf-tab="diag-ai" data-pf-group="diag" class="rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-white transition">AI Repair Plan</button>
+                            <button type="button" data-pf-tab="diag-timeline" data-pf-group="diag" class="rounded-lg border border-borderSubtle bg-surface px-3.5 py-2 text-xs font-medium text-textSecondary hover:text-textPrimary hover:bg-canvas transition">What Happened (Timeline)</button>
+                            <button type="button" data-pf-tab="diag-replay" data-pf-group="diag" class="rounded-lg border border-borderSubtle bg-surface px-3.5 py-2 text-xs font-medium text-textSecondary hover:text-textPrimary hover:bg-canvas transition">60s Blackbox Replay</button>
+                        </div>
+
                         <!-- Failure Timeline + Likely Causes Card -->
-                        <div class="bg-surface rounded-lg border border-borderSubtle p-5 space-y-5">
+                        <div data-pf-panel="diag-timeline" data-pf-group="diag" class="hidden bg-surface rounded-lg border border-borderSubtle p-5 space-y-5">
                             <div class="flex flex-wrap items-center justify-between gap-2">
                                 <div>
                                     <h2 class="text-sm font-bold text-textPrimary">What Happened (Failure Timeline)</h2>
@@ -275,7 +282,7 @@
                         </div>
 
                         <!-- Diagnostic Copilot & Repair Advisor (Condense Stage 4 + On-Demand Groq AI) -->
-                        <div id="ai-copilot-card" class="bg-surface rounded-lg border border-borderSubtle p-5 space-y-4">
+                        <div id="ai-copilot-card" data-pf-panel="diag-ai" data-pf-group="diag" class="bg-surface rounded-lg border border-borderSubtle p-5 space-y-4">
                             <div class="flex flex-wrap items-center justify-between gap-3">
                                 <div>
                                     <div class="flex flex-wrap items-center gap-2">
@@ -322,7 +329,7 @@
                         </div>
 
                         <!-- 60-Second Replay Card -->
-                        <div class="bg-surface rounded-lg border border-borderSubtle p-5 space-y-4">
+                        <div data-pf-panel="diag-replay" data-pf-group="diag" class="hidden bg-surface rounded-lg border border-borderSubtle p-5 space-y-4">
                             <div class="flex flex-wrap items-center justify-between gap-3">
                                 <div class="flex items-center gap-2">
                                     <button id="replay-play-btn" type="button" data-playing="false" class="h-8 w-8 rounded-lg border border-borderSubtle bg-canvas text-xs font-bold text-textPrimary hover:bg-slate-100 flex items-center justify-center">▶</button>
