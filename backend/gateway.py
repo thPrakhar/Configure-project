@@ -11,6 +11,7 @@ import queue
 import sqlite3
 import threading
 import time
+import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -83,7 +84,62 @@ TOPIC_INCIDENTS = os.getenv("TOPIC_INCIDENTS", "stack-overflowed_incidents")
 TOPIC_PRESCRIPTIONS = os.getenv("TOPIC_PRESCRIPTIONS", "stack-overflowed_prescriptions")
 GROUP_ID = os.getenv("KAFKA_GATEWAY_GROUP", "stack-overflowed_ui-gateway")
 GROQ_API_KEY = (os.getenv("GROQ_API_KEY") or os.getenv("GROQ-API-KEY") or "").strip()
-GROQ_MODEL = (os.getenv("GROQ_MODEL") or os.getenv("GROQ-MODEL") or "llama-3.3-70b-versatile").strip()
+GROQ_MODEL = (os.getenv("GROQ_MODEL") or os.getenv("GROQ-MODEL") or "llama-3.1-8b-instant").strip()
+
+
+def pick_available_groq_model(api_key: str) -> str:
+    """Query Groq /models and pick the best available chat model if the configured one is 404."""
+    req = urllib.request.Request(
+        "https://api.groq.com/openai/v1/models",
+        headers={"Authorization": f"Bearer {api_key}", "User-Agent": "PulseFleet/1.0"},
+        method="GET",
+    )
+    with urllib.request.urlopen(req, timeout=6) as r:
+        data = json.loads(r.read().decode("utf-8"))
+    ids = [
+        m.get("id", "")
+        for m in data.get("data", [])
+        if m.get("id") and not any(x in m["id"].lower() for x in ("whisper", "tts", "guard", "safeguard"))
+    ]
+    for pref in ("llama-3.1-8b-instant", "llama-3.3-70b-versatile", "openai/gpt-oss-20b", "qwen", "llama", "gemma"):
+        for mid in ids:
+            if pref in mid.lower():
+                return mid
+    return ids[0] if ids else "llama-3.1-8b-instant"
+
+
+def call_groq_json(api_key: str, model: str, prompt: str) -> tuple[dict, str]:
+    """Call Groq chat completions; on 404 model_not_found, auto-discover an enabled model and retry once."""
+    def _post(m: str) -> dict:
+        req = urllib.request.Request(
+            "https://api.groq.com/openai/v1/chat/completions",
+            data=json.dumps({
+                "model": m,
+                "messages": [
+                    {"role": "system", "content": "Respond only with valid JSON matching the requested schema."},
+                    {"role": "user", "content": prompt},
+                ],
+                "response_format": {"type": "json_object"},
+                "temperature": 0.2,
+            }).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {api_key}",
+                "User-Agent": "PulseFleet/1.0",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=8) as r:
+            raw_resp = json.loads(r.read().decode("utf-8"))
+        return json.loads(raw_resp["choices"][0]["message"]["content"])
+
+    try:
+        return _post(model), model
+    except urllib.error.HTTPError as err:
+        if err.code == 404:
+            fallback_model = pick_available_groq_model(api_key)
+            return _post(fallback_model), fallback_model
+        raise
 
 subscribers_lock = threading.Lock()
 subscribers: set[queue.Queue] = set()
@@ -250,29 +306,8 @@ class GatewayHandler(BaseHTTPRequestHandler):
                     "partsAndTools (array of strings).\n"
                     f"Telemetry: {json.dumps(payload)}"
                 )
-                req = urllib.request.Request(
-                    "https://api.groq.com/openai/v1/chat/completions",
-                    data=json.dumps({
-                        "model": GROQ_MODEL,
-                        "messages": [
-                            {"role": "system", "content": "Respond only with valid JSON matching the requested schema."},
-                            {"role": "user", "content": prompt},
-                        ],
-                        "response_format": {"type": "json_object"},
-                        "temperature": 0.2,
-                    }).encode("utf-8"),
-                    headers={
-                        "Content-Type": "application/json",
-                        "Authorization": f"Bearer {GROQ_API_KEY}",
-                        "User-Agent": "PulseFleet/1.0",
-                    },
-                    method="POST",
-                )
-                with urllib.request.urlopen(req, timeout=8) as r:
-                    raw_resp = json.loads(r.read().decode("utf-8"))
-                text = raw_resp["choices"][0]["message"]["content"]
-                parsed = json.loads(text)
-                parsed["model"] = GROQ_MODEL
+                parsed, used_model = call_groq_json(GROQ_API_KEY, GROQ_MODEL, prompt)
+                parsed["model"] = used_model
                 resp_bytes = json.dumps(parsed).encode("utf-8")
                 self.send_response(200)
                 self._cors()

@@ -8,6 +8,7 @@ to stack-overflowed_prescriptions.
 import json
 import os
 import time
+import urllib.error
 import urllib.request
 from typing import Any, Dict
 
@@ -21,7 +22,7 @@ from common import (
 
 GROUP_ID = "stack-overflowed_stage4-advisor"
 GROQ_API_KEY = (os.getenv("GROQ_API_KEY") or os.getenv("GROQ-API-KEY") or "").strip()
-GROQ_MODEL = (os.getenv("GROQ_MODEL") or os.getenv("GROQ-MODEL") or "llama-3.3-70b-versatile").strip()
+GROQ_MODEL = (os.getenv("GROQ_MODEL") or os.getenv("GROQ-MODEL") or "llama-3.1-8b-instant").strip()
 
 # Cache Groq responses per (vin, incidentId, type) for 20s to avoid hitting rate limits on 1Hz streams
 _GROQ_CACHE: Dict[str, Dict[str, Any]] = {}
@@ -133,32 +134,55 @@ def call_groq_optional(incident: Dict[str, Any], fallback: Dict[str, Any]) -> Di
             "mechanicFixSteps (array of 2-3 concise strings explaining WHAT to do), partsAndTools (array of strings).\n"
             f"Incident & Telemetry: {json.dumps(incident)}"
         )
-        req = urllib.request.Request(
-            "https://api.groq.com/openai/v1/chat/completions",
-            data=json.dumps({
-                "model": GROQ_MODEL,
-                "messages": [
-                    {"role": "system", "content": "Respond only with valid JSON matching the requested schema."},
-                    {"role": "user", "content": prompt},
-                ],
-                "response_format": {"type": "json_object"},
-                "temperature": 0.2,
-            }).encode("utf-8"),
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {GROQ_API_KEY}",
-                "User-Agent": "PulseFleet/1.0",
-            },
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=8) as resp:
-            body = json.loads(resp.read().decode("utf-8"))
-        text = body["choices"][0]["message"]["content"]
-        parsed = json.loads(text)
+        def _post_groq(m: str) -> Dict[str, Any]:
+            req = urllib.request.Request(
+                "https://api.groq.com/openai/v1/chat/completions",
+                data=json.dumps({
+                    "model": m,
+                    "messages": [
+                        {"role": "system", "content": "Respond only with valid JSON matching the requested schema."},
+                        {"role": "user", "content": prompt},
+                    ],
+                    "response_format": {"type": "json_object"},
+                    "temperature": 0.2,
+                }).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {GROQ_API_KEY}",
+                    "User-Agent": "PulseFleet/1.0",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+            return json.loads(body["choices"][0]["message"]["content"])
+
+        used_model = GROQ_MODEL
+        try:
+            parsed = _post_groq(used_model)
+        except urllib.error.HTTPError as err:
+            if err.code == 404:
+                m_req = urllib.request.Request(
+                    "https://api.groq.com/openai/v1/models",
+                    headers={"Authorization": f"Bearer {GROQ_API_KEY}", "User-Agent": "PulseFleet/1.0"},
+                    method="GET",
+                )
+                with urllib.request.urlopen(m_req, timeout=6) as mr:
+                    mdata = json.loads(mr.read().decode("utf-8"))
+                ids = [
+                    x.get("id", "")
+                    for x in mdata.get("data", [])
+                    if x.get("id") and not any(k in x["id"].lower() for k in ("whisper", "tts", "guard", "safeguard"))
+                ]
+                used_model = next((i for i in ids if "llama" in i.lower()), ids[0] if ids else GROQ_MODEL)
+                parsed = _post_groq(used_model)
+            else:
+                raise
+
         result = {
             **fallback,
             "sourceMode": "LIVE_AI",
-            "sourceLabel": f"Condense Stage 4 Groq AI ({GROQ_MODEL})",
+            "sourceLabel": f"Condense Stage 4 Groq AI ({used_model})",
             "headline": parsed.get("headline", fallback["headline"]),
             "immediateDriverAction": parsed.get("immediateDriverAction", fallback["immediateDriverAction"]),
             "speedCap": parsed.get("speedCap", ""),
