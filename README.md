@@ -3,7 +3,9 @@
 **Configure 2026 Hackathon (Condense × Bosch MPS)**  
 Built by **Team Stack Overflowed** (`stack-overflowed`).
 
-PulseFleet is a real-time, event-driven **single-vehicle predictive maintenance digital twin** (`VIN-8820` / `CONNECTED-CAR-01`, Connected Passenger Car (Sedan) / 2.0L Turbo GDI (4-Cyl)) running a **4-stage streaming pipeline on Condense** over Kafka (`SASL_PLAINTEXT` / `SCRAM-SHA-512`), paired with a dark-mode telemetry UI, deterministic FMEA + "Liar Sensor" plausibility gating, physics-informed RUL forecasting, SQLite incident persistence, and live **Groq AI (`llama-3.3-70b-versatile`)** root-cause diagnostics.
+PulseFleet is a real-time, event-driven **single-vehicle predictive maintenance digital twin** (`VIN-8820` / `CONNECTED-CAR-01`, Connected Passenger Car (Sedan) / 2.0L Turbo GDI (4-Cyl)) running a **4-stage streaming pipeline on Condense** over Kafka (`SASL_PLAINTEXT` / `SCRAM-SHA-512`), paired with a spacious 4-page light-mode telemetry UI, deterministic FMEA + "Liar Sensor" plausibility gating, physics-informed RUL forecasting, SQLite incident persistence (`/api/history`), and live **Groq AI (`llama-3.3-70b-versatile`)** root-cause & driver guidance.
+
+> **Live Hosted App:** [`https://vehicle-health-configure.onrender.com/twin.html`](https://vehicle-health-configure.onrender.com/twin.html) *(Render Free tier — allow ~40s cold-start on first hit)*
 
 ---
 
@@ -29,9 +31,10 @@ flowchart LR
   end
 
   subgraph UI["Web Dashboard (frontend/)"]
-    TWIN["twin.html<br/>Live Digital Twin"]
-    DIAG["diagnostics.html<br/>FMEA + Groq AI"]
-    LIFE["lifecycle.html<br/>RUL & Thermal Forecast"]
+    TWIN["twin.html<br/>Vehicle Overview"]
+    DIAG["diagnostics.html<br/>Faults & AI Repair"]
+    LIFE["lifecycle.html<br/>Health & Forecast"]
+    LOG["can-log.html<br/>CAN Packet Log"]
   end
 
   UI -- "POST /api/scenario" --> GW
@@ -90,11 +93,13 @@ python backend/gateway.py
 ```
 
 ### 3. Reproduce the Demo
-1. Open **`http://127.0.0.1:8080/twin.html`** and click **Start Stream** in the bottom-right **Condense Stream** panel.
-2. **Thermostat Failure (`INC-01`):** Click **3. Thermostat Valve Failure** → watch coolant climb toward `106.8°C` while radiator ΔT collapses.
-3. **Liar Sensor Plausibility Gate (`INC-S1`):** Click **4. Sensor Wiring Short** → Stage 2 detects a `+40°C/1s` jump with flat RPM & oil pressure and suppresses false emergency shutdown.
-4. **Live Groq AI on Unseen Faults (`INC-A1`):** Click **6. Random Fault Anomaly**, open **`diagnostics.html`**, and click **Analyze with Groq AI** to inspect live root-cause reasoning and repair steps.
-5. **Thermal Trajectory & Limp-Home Derate:** Open **`lifecycle.html`** and adjust the **Cruise Speed** and **Ambient Temp** sliders to compare full-cruise vs. 45 mph derate curves.
+1. Open **`http://127.0.0.1:8080/twin.html`** (or the live Render URL) and click **Start Live Stream** in the top bar.
+2. Open **Test Faults** in the bottom-right pill:
+   - **Thermostat Overheat (`INC-01`):** Click **3. Engine Overheat (Thermostat)** → watch coolant climb toward `106.8°C` while radiator ΔT collapses.
+   - **Liar Sensor Plausibility Gate (`INC-S1`):** Click **4. Faulty Sensor Wire (Glitch)** → Stage 2 detects a `+40°C/1s` jump with flat RPM & oil pressure and suppresses false emergency shutdown.
+   - **Live Groq AI on Unseen Faults (`INC-A1`):** Click **6. Random Fault (Groq AI)**, open **`diagnostics.html`**, and click **Analyze with Groq AI** to inspect live root-cause reasoning and repair steps.
+3. **Health Forecast & Driver Guidance:** Open **`lifecycle.html`** to see live Groq AI driver limits, subsystem safety margins, and adjust the **Cruise Speed** / **Ambient Temp** sliders.
+4. **Raw Packet Inspector:** Open **`can-log.html`** to inspect normalized J1939 frames filtered by subsystem.
 
 ---
 
@@ -106,7 +111,7 @@ python backend/gateway.py
 
 ### Current Limitations
 - **Single-Vehicle Scope:** Designed specifically for deep powertrain diagnostics on one connected passenger car (`VIN-8820` / `CONNECTED-CAR-01`) rather than multi-vehicle fleet dispatch.
-- **Synthetic Telemetry & Physics-Informed RUL Heuristics:** CAN frames are synthetically generated (`stage1_source.py` / `producer.py`); RUL hours and cost-avoidance figures use deterministic thermal-headroom heuristics and industry benchmarks rather than models trained on proprietary OEM failure logs.
+- **Synthetic Telemetry & Physics-Informed RUL Heuristics:** CAN frames are synthetically generated (`stage1_source.py` / `producer.py`); RUL hours use deterministic thermal-headroom heuristics rather than models trained on proprietary OEM failure logs.
 
 ### Next Steps
 - Ingest live J1939 CAN hardware via an edge MQTT/OBD-II gateway into `stack-overflowed_can-raw`.
