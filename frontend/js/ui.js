@@ -111,7 +111,7 @@ export function renderDynamicTelemetryGrid(inputMetrics, rcaResult = null) {
             card = document.createElement('div');
             card.id = cardId;
             card.dataset.metricKey = key;
-            card.className = `bg-surface rounded-lg border ${getCardBorderClass(effectiveStatus)} p-4 flex flex-col justify-between transition-colors`;
+            card.className = `bg-surface rounded-lg border ${getCardBorderClass(effectiveStatus)} p-4 flex flex-col justify-between`;
             card.innerHTML = `
                 <div class="flex items-center justify-between gap-2">
                     <span data-role="label" class="text-xs font-medium text-textSecondary truncate"></span>
@@ -129,7 +129,7 @@ export function renderDynamicTelemetryGrid(inputMetrics, rcaResult = null) {
             grid.appendChild(card);
         }
 
-        card.className = `bg-surface rounded-lg border ${getCardBorderClass(effectiveStatus)} p-4 flex flex-col justify-between transition-colors`;
+        card.className = `bg-surface rounded-lg border ${getCardBorderClass(effectiveStatus)} p-4 flex flex-col justify-between`;
 
         const labelEl = card.querySelector('[data-role="label"]');
         const subEl = card.querySelector('[data-role="subsystem"]');
@@ -296,6 +296,54 @@ export function updateSubsystemRibbon(inputMetrics, rcaResult = null) {
     setText('pwr-card-rpm', typeof metrics.engineRpm?.value === 'number' ? `${Math.round(metrics.engineRpm.value).toLocaleString()} RPM` : '--');
 }
 
+// Track last rendered log seq to avoid full rebuilds on every tick
+let _lastLogSeq = -1;
+let _lastLogFilter = null;
+
+function buildCanLogEntryHtml(entry, categoriesToShow, filter) {
+    const grouped = { THERMAL: [], LUBRICATION: [], ELECTRICAL: [], POWERTRAIN: [] };
+    for (const [key, metric] of Object.entries(entry.metrics || {})) {
+        if (metric && grouped[metric.subsystem]) {
+            grouped[metric.subsystem].push({ key, ...metric });
+        }
+    }
+
+    const catBlocks = categoriesToShow.map((cat) => {
+        const list = grouped[cat] || [];
+        if (list.length === 0) {
+            return `<div class="rounded border border-borderSubtle bg-surface px-2.5 py-1.5">
+                <div class="font-mono tabular-nums text-[10px] font-semibold text-textSecondary">${cat}</div>
+                <div class="font-mono tabular-nums text-[10px] text-slate-400">No sensors in frame</div>
+            </div>`;
+        }
+        const lines = list.map((item) => {
+            const statusColor = item.status === 'CRITICAL' ? 'text-critical'
+                : (item.status === 'WARNING' ? 'text-warning' : 'text-nominal');
+            return `<div class="flex items-center justify-between gap-2 font-mono tabular-nums text-[11px]">
+                <span class="text-textSecondary truncate" title="Canonical: ${item.key}">${item.rawKey || item.key}</span>
+                <span class="font-semibold ${statusColor} shrink-0">${formatMetricValue(item.key, item.value)} ${item.unit}</span>
+            </div>`;
+        }).join('');
+        return `<div class="rounded border border-borderSubtle bg-surface px-2.5 py-1.5 space-y-0.5">
+            <div class="font-mono tabular-nums text-[10px] font-semibold uppercase tracking-wide text-accent">${cat}</div>
+            ${lines}
+        </div>`;
+    }).join('');
+
+    const gridCols = filter === 'ALL' ? 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-4' : 'grid-cols-1';
+    return `<div class="rounded-lg border border-borderSubtle bg-canvas p-3 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2 font-mono tabular-nums text-[11px]">
+            <div class="flex items-center gap-2">
+                <span class="rounded bg-surface border border-borderSubtle px-1.5 py-0.5 font-semibold text-textPrimary">#${String(entry.seq).padStart(4, '0')}</span>
+                <span class="text-textSecondary">${formatTimeHMS(entry.timestamp)}</span>
+                <span class="rounded bg-blue-50 border border-blue-200 px-1.5 py-0.5 text-[10px] font-semibold text-accent">${entry.mode}</span>
+            </div>
+            <span class="text-[10px] text-textSecondary">${Object.keys(entry.metrics || {}).length} sensors parsed</span>
+        </div>
+        <div class="grid ${gridCols} gap-2">${catBlocks}</div>
+    </div>`;
+}
+
 function renderCanLog(store, handlers = {}) {
     const logBody = document.getElementById('can-log-body');
     if (!logBody) return;
@@ -309,7 +357,6 @@ function renderCanLog(store, handlers = {}) {
         btn.className = isActive
             ? 'rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 font-mono tabular-nums text-[11px] font-semibold text-accent'
             : 'rounded-md border border-borderSubtle bg-canvas px-2.5 py-1 font-mono tabular-nums text-[11px] text-textSecondary hover:text-textPrimary';
-
         if (!btn.dataset.bound && typeof handlers.onChangeLogFilter === 'function') {
             btn.dataset.bound = 'true';
             btn.addEventListener('click', () => handlers.onChangeLogFilter(btn.dataset.logFilter));
@@ -323,77 +370,44 @@ function renderCanLog(store, handlers = {}) {
     }
 
     if (entries.length === 0) {
-        logBody.innerHTML = `
-            <div class="rounded-lg border border-borderSubtle bg-canvas p-4 text-center font-mono tabular-nums text-xs text-textSecondary">
-                Waiting for incoming CAN packets...
-            </div>
-        `;
+        _lastLogSeq = -1;
+        _lastLogFilter = null;
+        logBody.innerHTML = `<div class="rounded-lg border border-borderSubtle bg-canvas p-4 text-center font-mono tabular-nums text-xs text-textSecondary">Waiting for incoming CAN packets...</div>`;
         return;
     }
 
-    const prevScrollTop = logBody.scrollTop;
     const categoriesToShow = filter === 'ALL' ? SUBSYSTEM_IDS : [filter];
+    const latestSeq = entries[0]?.seq ?? -1;
+    const filterChanged = filter !== _lastLogFilter;
 
-    logBody.innerHTML = entries.map((entry) => {
-        const grouped = { THERMAL: [], LUBRICATION: [], ELECTRICAL: [], POWERTRAIN: [] };
-        for (const [key, metric] of Object.entries(entry.metrics || {})) {
-            if (metric && grouped[metric.subsystem]) {
-                grouped[metric.subsystem].push({ key, ...metric });
+    // Full rebuild only when filter changed or log was cleared
+    if (filterChanged) {
+        _lastLogFilter = filter;
+        _lastLogSeq = -1;
+        const prevScrollTop = logBody.scrollTop;
+        logBody.innerHTML = entries.map((e) => buildCanLogEntryHtml(e, categoriesToShow, filter)).join('');
+        if (prevScrollTop > 10) logBody.scrollTop = prevScrollTop;
+        _lastLogSeq = latestSeq;
+        return;
+    }
+
+    // Incremental prepend: only add new entries at the top (canLog is unshift-ordered)
+    if (latestSeq !== _lastLogSeq) {
+        const newEntries = entries.filter((e) => e.seq > _lastLogSeq);
+        if (newEntries.length > 0) {
+            const fragment = document.createDocumentFragment();
+            newEntries.forEach((e) => {
+                const wrapper = document.createElement('div');
+                wrapper.innerHTML = buildCanLogEntryHtml(e, categoriesToShow, filter);
+                fragment.appendChild(wrapper.firstElementChild);
+            });
+            logBody.insertBefore(fragment, logBody.firstChild);
+            // Trim excess DOM nodes to match LOG_CAPACITY (40)
+            while (logBody.children.length > 40) {
+                logBody.removeChild(logBody.lastChild);
             }
         }
-
-        const catBlocks = categoriesToShow.map((cat) => {
-            const list = grouped[cat] || [];
-            if (list.length === 0) {
-                return `
-                    <div class="rounded border border-borderSubtle bg-surface px-2.5 py-1.5">
-                        <div class="font-mono tabular-nums text-[10px] font-semibold text-textSecondary">${cat}</div>
-                        <div class="font-mono tabular-nums text-[10px] text-slate-400">No sensors in frame</div>
-                    </div>
-                `;
-            }
-
-            const lines = list.map((item) => {
-                const statusColor = item.status === 'CRITICAL'
-                    ? 'text-critical'
-                    : (item.status === 'WARNING' ? 'text-warning' : 'text-nominal');
-                return `
-                    <div class="flex items-center justify-between gap-2 font-mono tabular-nums text-[11px]">
-                        <span class="text-textSecondary truncate" title="Canonical: ${item.key}">${item.rawKey || item.key}</span>
-                        <span class="font-semibold ${statusColor} shrink-0">${formatMetricValue(item.key, item.value)} ${item.unit}</span>
-                    </div>
-                `;
-            }).join('');
-
-            return `
-                <div class="rounded border border-borderSubtle bg-surface px-2.5 py-1.5 space-y-0.5">
-                    <div class="font-mono tabular-nums text-[10px] font-semibold uppercase tracking-wide text-accent">${cat}</div>
-                    ${lines}
-                </div>
-            `;
-        }).join('');
-
-        const gridCols = filter === 'ALL' ? 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-4' : 'grid-cols-1';
-
-        return `
-            <div class="rounded-lg border border-borderSubtle bg-canvas p-3 space-y-2">
-                <div class="flex flex-wrap items-center justify-between gap-2 font-mono tabular-nums text-[11px]">
-                    <div class="flex items-center gap-2">
-                        <span class="rounded bg-surface border border-borderSubtle px-1.5 py-0.5 font-semibold text-textPrimary">#${String(entry.seq).padStart(4, '0')}</span>
-                        <span class="text-textSecondary">${formatTimeHMS(entry.timestamp)}</span>
-                        <span class="rounded bg-blue-50 border border-blue-200 px-1.5 py-0.5 text-[10px] font-semibold text-accent">${entry.mode}</span>
-                    </div>
-                    <span class="text-[10px] text-textSecondary">${Object.keys(entry.metrics || {}).length} sensors parsed</span>
-                </div>
-                <div class="grid ${gridCols} gap-2">
-                    ${catBlocks}
-                </div>
-            </div>
-        `;
-    }).join('');
-
-    if (prevScrollTop > 10) {
-        logBody.scrollTop = prevScrollTop;
+        _lastLogSeq = latestSeq;
     }
 }
 

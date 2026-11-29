@@ -246,7 +246,19 @@ function seedThermostatFailureBuffer() {
     replaceRollingHistory(frames);
 }
 
+let _rafPending = false;
+
 function evaluateAndRender() {
+    // Debounce via rAF — if a render is already scheduled this tick, skip the extra call
+    if (_rafPending) return;
+    _rafPending = true;
+    requestAnimationFrame(() => {
+        _rafPending = false;
+        _doEvaluateAndRender();
+    });
+}
+
+function _doEvaluateAndRender() {
     const isCondense = store.streamSource === 'CONDENSE_SSE';
     const plausibility = checkPhysicalPlausibility(store.rollingHistory, store.latestMetrics);
 
@@ -470,12 +482,12 @@ function triggerScenario(mode) {
     store._liveCopilotAdvice = null;
 
     // In Condense SSE mode: disconnect SSE and run scenario locally for immediate visual feedback
+    // Do NOT clear telemetry — keep existing frames so chart doesn't flash empty
     if (store.streamSource === 'CONDENSE_SSE') {
         disconnectCondenseSse();
         store.streamSource = 'SIMULATOR';
         store._condenseStage2 = null;
         setActiveIncident(null);
-        clearTelemetryReadings();
         persistState();
         // Fall through to local scenario injection below
     }

@@ -62,28 +62,35 @@ function loadFromSession() {
 
 export const store = loadFromSession() || createInitialState();
 
+let _persistTimer = null;
+
 export function persistState() {
-    try {
-        sessionStorage.setItem(STORAGE_KEY, JSON.stringify({
-            activeVehicle: store.activeVehicle,
-            scenarioMode: store.scenarioMode,
-            scenarioStep: store.scenarioStep,
-            packetSeq: store.packetSeq,
-            streamPaused: store.streamPaused,
-            logCategoryFilter: store.logCategoryFilter,
-            streamSource: store.streamSource,
-            condenseStreamUrl: store.condenseStreamUrl,
-            copilotEndpoint: store.copilotEndpoint,
-            inspectedHistoryId: store.inspectedHistoryId,
-            latestMetrics: store.latestMetrics,
-            rollingHistory: store.rollingHistory,
-            canLog: store.canLog,
-            activeIncident: store.activeIncident,
-            replayCursorOffset: store.replayCursorOffset
-        }));
-    } catch {
-        // Ignore storage quota errors
-    }
+    // Throttle writes to sessionStorage — max once per second to avoid per-tick JSON serialization lag
+    if (_persistTimer) return;
+    _persistTimer = setTimeout(() => {
+        _persistTimer = null;
+        try {
+            sessionStorage.setItem(STORAGE_KEY, JSON.stringify({
+                activeVehicle: store.activeVehicle,
+                scenarioMode: store.scenarioMode,
+                scenarioStep: store.scenarioStep,
+                packetSeq: store.packetSeq,
+                streamPaused: store.streamPaused,
+                logCategoryFilter: store.logCategoryFilter,
+                streamSource: store.streamSource,
+                condenseStreamUrl: store.condenseStreamUrl,
+                copilotEndpoint: store.copilotEndpoint,
+                inspectedHistoryId: store.inspectedHistoryId,
+                latestMetrics: store.latestMetrics,
+                rollingHistory: store.rollingHistory,
+                canLog: store.canLog,
+                activeIncident: store.activeIncident,
+                replayCursorOffset: store.replayCursorOffset
+            }));
+        } catch {
+            // Ignore storage quota errors
+        }
+    }, 1000);
 }
 
 export function clearTelemetryReadings() {
