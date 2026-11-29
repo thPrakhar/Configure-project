@@ -3,7 +3,7 @@
 **Configure 2026 Hackathon (Condense × Bosch MPS)**  
 Built by **Team Stack Overflowed** (`stack-overflowed`).
 
-PulseFleet is a real-time, event-driven **single-vehicle predictive maintenance digital twin** (`VIN-8820` / `CONNECTED-TRUCK-01`, Freightliner Cascadia 126 / Detroit DD15 Gen 5) running a **4-stage streaming pipeline on Condense** over Kafka (`SASL_PLAINTEXT` / `SCRAM-SHA-512`), paired with a dark-mode telemetry UI, deterministic FMEA + "Liar Sensor" plausibility gating, physics-informed RUL forecasting, SQLite incident persistence, and live **Groq AI (`llama-3.3-70b-versatile`)** root-cause diagnostics.
+PulseFleet is a real-time, event-driven **single-vehicle predictive maintenance digital twin** (`VIN-8820` / `CONNECTED-CAR-01`, Connected Passenger Car (Sedan) / 2.0L Turbo GDI (4-Cyl)) running a **4-stage streaming pipeline on Condense** over Kafka (`SASL_PLAINTEXT` / `SCRAM-SHA-512`), paired with a dark-mode telemetry UI, deterministic FMEA + "Liar Sensor" plausibility gating, physics-informed RUL forecasting, SQLite incident persistence, and live **Groq AI (`llama-3.3-70b-versatile`)** root-cause diagnostics.
 
 ---
 
@@ -105,7 +105,7 @@ python backend/gateway.py
 - **Noisy Baseline vs. Incident Flooding:** Added a 3-consecutive-frame latch in Stage 3 (`stage3_incidents.py`) and tightened Stage 1 cruise jitter so transient sensor noise does not flood `stack-overflowed_incidents`.
 
 ### Current Limitations
-- **Single-Vehicle Scope:** Designed specifically for deep powertrain diagnostics on one connected commercial truck (`VIN-8820` / `CONNECTED-TRUCK-01`) rather than multi-vehicle fleet dispatch.
+- **Single-Vehicle Scope:** Designed specifically for deep powertrain diagnostics on one connected passenger car (`VIN-8820` / `CONNECTED-CAR-01`) rather than multi-vehicle fleet dispatch.
 - **Synthetic Telemetry & Physics-Informed RUL Heuristics:** CAN frames are synthetically generated (`stage1_source.py` / `producer.py`); RUL hours and cost-avoidance figures use deterministic thermal-headroom heuristics and industry benchmarks rather than models trained on proprietary OEM failure logs.
 
 ### Next Steps

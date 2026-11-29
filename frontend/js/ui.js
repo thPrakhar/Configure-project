@@ -762,7 +762,7 @@ function renderDiagnosticsScreen(store, rcaResult, handlers = {}) {
                     <span class="font-mono tabular-nums font-bold text-critical">${activeInc.safeWindowLabel}</span>
                 </div>
                 <div class="flex items-center justify-between text-[11px]">
-                    <span class="text-textSecondary">DD15 Cooling Loop</span>
+                    <span class="text-textSecondary">2.0L Turbo Cooling Loop</span>
                     <span class="font-semibold text-accent">${!inspectingHistory ? 'Inspecting ●' : 'Active Inspect →'}</span>
                 </div>
             `;
@@ -1068,7 +1068,7 @@ function buildLiveNominalLifecycle(store) {
             oil: { hours: `${oilHrs.toLocaleString()} hrs`, pct: Math.min(96, Math.round((oilHrs / 540) * 100)), tone: 'NOMINAL' }
         },
         preventiveCost: '$285',
-        preventiveDesc: 'Scheduled Preventive Maintenance Budget (Coolant + 15W-40 Oil & Filter Kit at next PM interval)',
+        preventiveDesc: 'Scheduled Preventive Maintenance Budget (Coolant + 5W-30 Oil & Filter Kit at next PM interval)',
         breakdownItems: [
             { label: 'Thermal Exotherm Exposure (Avoided)', cost: 4800, note: `Coolant held at ${coolant.toFixed(1)}°C (+${thermalMargin.toFixed(1)}°C headroom below 120°C head gasket limit)` },
             { label: 'Lubrication Shear Risk (Avoided)', cost: 2650, note: `Oil pressure steady at ${oilPress.toFixed(1)} PSI (+${oilMargin.toFixed(1)} PSI above boundary)` },
@@ -1257,8 +1257,44 @@ function renderLifecycleScreen(store) {
     }
 }
 
+function renderFaultAlertBanner(store) {
+    // Diagnostics page already renders the full incident hero card
+    if (document.getElementById('rca-incident-title')) return;
+    const main = document.querySelector('main');
+    if (!main) return;
+
+    let banner = document.getElementById('pf-fault-banner');
+    const inc = store.activeIncident;
+    if (!inc || (inc.severity !== 'CRITICAL' && inc.severity !== 'WARNING')) {
+        if (banner) banner.classList.add('hidden');
+        return;
+    }
+
+    if (!banner) {
+        banner = document.createElement('div');
+        banner.id = 'pf-fault-banner';
+        main.insertBefore(banner, main.firstChild);
+    }
+
+    const isCrit = inc.severity === 'CRITICAL';
+    banner.className = isCrit
+        ? 'rounded-xl border border-red-200 bg-critical-bg px-5 py-3.5 flex flex-wrap items-center justify-between gap-3'
+        : 'rounded-xl border border-amber-200 bg-warning-bg px-5 py-3.5 flex flex-wrap items-center justify-between gap-3';
+    banner.innerHTML = `
+        <div class="flex items-center gap-3 min-w-0">
+            <span class="h-2.5 w-2.5 rounded-full ${isCrit ? 'bg-red-600 animate-pulse' : 'bg-amber-500'} shrink-0"></span>
+            <div class="min-w-0">
+                <div class="text-xs font-bold ${isCrit ? 'text-critical' : 'text-warning'} truncate">${inc.title || 'Vehicle Fault Detected'}</div>
+                <div class="text-[11px] text-textSecondary truncate">${inc.safeWindowLabel || inc.statusTag || 'Check Faults & AI Repair for recommended actions.'}</div>
+            </div>
+        </div>
+        <a href="diagnostics.html" class="rounded-lg bg-surface border border-borderSubtle px-3.5 py-1.5 text-xs font-semibold text-textPrimary hover:bg-canvas transition shrink-0">View AI Diagnosis &amp; Fix Plan →</a>
+    `;
+}
+
 export function renderAllViews(store, plausibility, health, rcaResult, handlers = {}) {
     renderHeaderAndSidebar(store, health);
+    renderFaultAlertBanner(store);
     renderTwinScreen(store, plausibility, health, rcaResult, handlers);
     renderCanLog(store, handlers);
     renderDiagnosticsScreen(store, rcaResult, handlers);

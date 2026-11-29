@@ -282,13 +282,22 @@ function updateTestDeckActiveStates() {
     });
 
     const pauseBtn = document.getElementById('sim-toggle-pause');
+    const hdrStreamBtn = document.getElementById('hdr-toggle-stream');
     const dot = document.getElementById('sim-status-dot');
-    if (pauseBtn) {
-        pauseBtn.textContent = store.streamPaused ? 'Start Stream' : 'Stop Stream';
-        pauseBtn.className = store.streamPaused
-            ? 'rounded border border-emerald-200 bg-nominal-bg px-2 py-0.5 font-mono tabular-nums text-[10px] font-semibold text-nominal hover:opacity-90'
-            : 'rounded border border-red-200 bg-critical-bg px-2 py-0.5 font-mono tabular-nums text-[10px] font-semibold text-critical hover:opacity-90';
-    }
+    [pauseBtn, hdrStreamBtn].forEach((btn) => {
+        if (!btn) return;
+        const isHdr = btn.id === 'hdr-toggle-stream';
+        btn.textContent = store.streamPaused
+            ? (isHdr ? 'Start Live Stream' : 'Start Stream')
+            : 'Stop Stream';
+        btn.className = store.streamPaused
+            ? (isHdr
+                ? 'rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 transition shrink-0'
+                : 'rounded border border-emerald-200 bg-nominal-bg px-2 py-0.5 font-mono tabular-nums text-[10px] font-semibold text-nominal hover:opacity-90')
+            : (isHdr
+                ? 'rounded-lg border border-red-200 bg-critical-bg px-3 py-1.5 text-xs font-semibold text-critical hover:opacity-90 transition shrink-0'
+                : 'rounded border border-red-200 bg-critical-bg px-2 py-0.5 font-mono tabular-nums text-[10px] font-semibold text-critical hover:opacity-90');
+    });
     if (dot) {
         dot.className = store.streamPaused
             ? 'h-2 w-2 rounded-full bg-amber-500'
@@ -314,7 +323,7 @@ function mountTestDeck() {
 
     const dock = document.createElement('div');
     dock.id = 'pf-sim-dock';
-    dock.className = 'fixed bottom-4 right-4 z-50 w-80 rounded-lg border border-borderSubtle bg-surface p-3 font-sans';
+    dock.className = 'fixed bottom-4 right-4 z-50 w-auto rounded-lg border border-borderSubtle bg-surface px-3 py-2 font-sans';
     dock.innerHTML = `
         <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-1.5">
@@ -324,10 +333,10 @@ function mountTestDeck() {
             </div>
             <div class="flex items-center gap-1">
                 <button id="sim-toggle-pause" type="button">Start Stream</button>
-                <button id="sim-toggle-collapse" type="button" class="rounded border border-borderSubtle bg-canvas px-1.5 py-0.5 font-mono tabular-nums text-[10px] text-textSecondary hover:text-textPrimary">Hide</button>
+                <button id="sim-toggle-collapse" type="button" class="rounded border border-borderSubtle bg-canvas px-2 py-0.5 font-mono tabular-nums text-[10px] font-medium text-textPrimary hover:bg-slate-100">Test Faults</button>
             </div>
         </div>
-        <div id="sim-deck-body" class="mt-2.5 space-y-1.5">
+        <div id="sim-deck-body" class="hidden mt-2.5 space-y-1.5">
             <div class="flex items-center justify-between px-1 pb-0.5">
                 <span class="font-mono tabular-nums text-[9px] uppercase text-textSecondary">Condense Pipeline</span>
                 <span id="sim-sse-status" class="font-mono tabular-nums text-[9px] font-bold text-warning">DISCONNECTED</span>
@@ -367,25 +376,38 @@ function mountTestDeck() {
         });
     });
 
+    const toggleStream = () => {
+        store.streamPaused = !store.streamPaused;
+        if (store.streamPaused) {
+            disconnectCondenseSse();
+            clearTelemetryReadings();
+            fetch(`${getGatewayBaseUrl()}/api/scenario`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ mode: 'CONDENSE_LIVE' })
+            }).catch(() => {});
+        } else {
+            connectCondenseSse(store.condenseStreamUrl);
+        }
+        persistState();
+        evaluateAndRender();
+    };
+
     const pauseBtn = document.getElementById('sim-toggle-pause');
     if (pauseBtn) {
-        pauseBtn.addEventListener('click', () => {
-            store.streamPaused = !store.streamPaused;
-            if (store.streamPaused) {
-                disconnectCondenseSse();
-                clearTelemetryReadings();
-                // Reset any active Kafka scenario injection back to idle
-                fetch(`${getGatewayBaseUrl()}/api/scenario`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ mode: 'CONDENSE_LIVE' })
-                }).catch(() => {});
-            } else {
-                connectCondenseSse(store.condenseStreamUrl);
-            }
-            persistState();
-            evaluateAndRender();
-        });
+        pauseBtn.addEventListener('click', toggleStream);
+    }
+
+    const header = document.querySelector('header');
+    if (header && !document.getElementById('hdr-toggle-stream')) {
+        const hdrBtn = document.createElement('button');
+        hdrBtn.id = 'hdr-toggle-stream';
+        hdrBtn.type = 'button';
+        hdrBtn.addEventListener('click', toggleStream);
+        const rightGroup = header.lastElementChild;
+        if (rightGroup) {
+            rightGroup.appendChild(hdrBtn);
+        }
     }
 
     const collapseBtn = document.getElementById('sim-toggle-collapse');
@@ -393,7 +415,7 @@ function mountTestDeck() {
     if (collapseBtn && bodyEl) {
         collapseBtn.addEventListener('click', () => {
             const isHidden = bodyEl.classList.toggle('hidden');
-            collapseBtn.textContent = isHidden ? 'Show' : 'Hide';
+            collapseBtn.textContent = isHidden ? 'Test Faults' : 'Hide';
             dock.className = isHidden
                 ? 'fixed bottom-4 right-4 z-50 w-auto rounded-lg border border-borderSubtle bg-surface px-3 py-2 font-sans'
                 : 'fixed bottom-4 right-4 z-50 w-80 rounded-lg border border-borderSubtle bg-surface p-3 font-sans';

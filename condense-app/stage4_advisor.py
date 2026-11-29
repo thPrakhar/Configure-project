@@ -73,7 +73,7 @@ def deterministic_prescription(incident: Dict[str, Any]) -> Dict[str, Any]:
                 "Drain upper coolant safely and remove thermostat housing.",
                 "Replace thermostat & seal kit, vacuum-purge air pockets, and verify ΔT recovers to 10–18°C."
             ],
-            "partsAndTools": ["Thermostat & Housing Kit", "Heavy-Duty ELC Coolant", "Vacuum Filler"],
+            "partsAndTools": ["Thermostat & Housing Kit", "OAT Extended-Life Coolant", "Vacuum Filler"],
         }
 
     if inc_type == "ALTERNATOR_FAILURE":
@@ -125,7 +125,7 @@ def call_groq_optional(incident: Dict[str, Any], fallback: Dict[str, Any]) -> Di
 
     try:
         prompt = (
-            "You are a senior commercial truck predictive maintenance engineer. "
+            "You are a senior passenger car predictive maintenance engineer. "
             "Analyze this live synthetic CAN-bus fault incident and telemetry (no PII) and return ONLY valid JSON with keys: "
             "headline (string), immediateDriverAction (string), possibleReasons (array of 2-3 concise strings explaining WHY it happened), "
             "mechanicFixSteps (array of 2-3 concise strings explaining WHAT to do), partsAndTools (array of strings).\n"

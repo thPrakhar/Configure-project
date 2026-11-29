@@ -240,7 +240,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
                 return
             try:
                 prompt = (
-                    "You are a senior commercial vehicle predictive maintenance engineer. "
+                    "You are a senior passenger car predictive maintenance engineer. "
                     "Analyze this synthetic CAN telemetry summary & fault logs (no PII) and return ONLY valid JSON with keys: "
                     "headline (string), confidenceLabel (string), etaText (string), "
                     "possibleReasons (array of 2-3 concise strings explaining why it happened), "

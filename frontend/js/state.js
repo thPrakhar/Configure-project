@@ -114,7 +114,7 @@ export function pushTelemetryFrame(normalizedPayload, mode = store.scenarioMode,
         store.activeVehicle.id = String(rawPacket.vin || rawPacket.vehicleId || 'CONNECTED-VEHICLE');
     }
     if (store.activeVehicle.model === 'No Vehicle Connected') {
-        store.activeVehicle.model = String(rawPacket.model || 'Connected Commercial Vehicle');
+        store.activeVehicle.model = String(rawPacket.model || 'Connected Passenger Car');
     }
     if (store.activeVehicle.engineShort === '--') {
         store.activeVehicle.engine = String(rawPacket.engine || 'CAN / J1939 Telemetry');

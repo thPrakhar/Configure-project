@@ -29,7 +29,7 @@ def jitter(cur: float, step_sz: float, mean: float, pull: float, lo: float, hi: 
 
 def main():
     wait_for_password()
-    vin = os.getenv("VEHICLE_ID", "CONNECTED-TRUCK-01")
+    vin = os.getenv("VEHICLE_ID", "CONNECTED-CAR-01")
     producer = make_producer()
     walk = {
         "coolantTemp": 88.2,

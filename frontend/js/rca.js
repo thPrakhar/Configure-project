@@ -89,7 +89,7 @@ const SENSOR_PLAYBOOKS = {
             'Inspect radiator fan clutch engagement, coolant reservoir level, and pressure cap seal.',
             'Verify J1939 SPN 110 NTC sensor harness resistance if temperature jumped instantaneously.'
         ],
-        parts: ['Thermostat & Housing Kit', 'Heavy-Duty ELC Coolant', 'SPN 110 Temp Sensor']
+        parts: ['Thermostat & Housing Kit', 'OAT Extended-Life Coolant', 'SPN 110 Temp Sensor']
     },
     radiatorDelta: {
         causeHigh: 'Excessive temperature drop across core — low coolant flow rate or air pocket in block',
@@ -107,7 +107,7 @@ const SENSOR_PLAYBOOKS = {
             'Check dipstick oil level and inspect for fuel dilution or coolant contamination.',
             'Verify oil filter bypass differential and compare mechanical gauge pressure at 1,480 RPM.'
         ],
-        parts: ['15W-40 CK-4 Engine Oil', 'Full-Flow Oil Filter', 'Oil Pressure Sensor (SPN 100)']
+        parts: ['5W-30 Full Synthetic Oil', 'Full-Flow Oil Filter', 'Oil Pressure Sensor (SPN 100)']
     },
     oilTemp: {
         causeHigh: 'Block heat soak from cooling loop deficit or fouled oil cooler core',
@@ -116,7 +116,7 @@ const SENSOR_PLAYBOOKS = {
             'Inspect oil-to-coolant heat exchanger (oil cooler) for internal fouling or flow restriction.',
             'Sample oil for thermal oxidation/viscosity degradation if sump exceeded 110°C.'
         ],
-        parts: ['Oil Cooler Gasket Kit', '15W-40 Oil & Filter']
+        parts: ['Oil Cooler Gasket Kit', '5W-30 Oil & Filter']
     },
     batteryVoltage: {
         causeHigh: 'Alternator voltage regulator overcharging (>14.8V) — battery gassing risk',
@@ -183,8 +183,8 @@ function buildThermostatLifecycle(coolantTemp, oilTemp) {
         preventiveDesc: 'Thermostat Housing Assembly + Coolant Flush + 2.5h Labor',
         breakdownItems: [
             { label: 'Cylinder Head Warping & Gasket Failure', cost: 4800, note: 'Thermal seizure above 120°C' },
-            { label: 'Heavy-Duty Towing & Recovery', cost: 1450, note: 'Interstate Class-8 wrecker dispatch' },
-            { label: 'Freight Delay & Downtime Penalty (2.5 days)', cost: 2600, note: 'SLA missed load & bay queue' }
+            { label: 'Roadside Flatbed Towing', cost: 1450, note: 'Roadside flatbed tow dispatch' },
+            { label: 'Rental Car & Workshop Downtime (2 days)', cost: 2600, note: 'SLA missed load & bay queue' }
         ],
         totalBreakdownCost: 8850,
         netSavings: 8430
@@ -205,7 +205,7 @@ function buildSensorFaultLifecycle() {
         breakdownItems: [
             { label: 'Unnecessary Roadside Derate Tow (Avoided)', cost: 1450, note: 'Suppressed by plausibility check' },
             { label: 'False-Alarm Coolant Pump Tear-Down (Avoided)', cost: 1850, note: 'Mechanical loop verified healthy' },
-            { label: 'Unplanned Dispatch Delay (Avoided)', cost: 950, note: 'Truck kept in revenue service' }
+            { label: 'Unplanned Dispatch Delay (Avoided)', cost: 950, note: 'Car kept safely drivable' }
         ],
         totalBreakdownCost: 4250,
         netSavings: 4165
@@ -216,7 +216,7 @@ function buildGenericAnomalyLifecycle(incidentId, primarySubsystem, worstSeverit
     const isCrit = worstSeverity === 'CRITICAL';
     const costMap = {
         THERMAL: { prev: '$380', desc: 'Cooling Loop Inspection + Hose/Sensor Service', risk: 5400 },
-        LUBRICATION: { prev: '$340', desc: 'Oil Filter/Pump Inspection + 15W-40 Service', risk: 7200 },
+        LUBRICATION: { prev: '$340', desc: 'Oil Filter/Pump Inspection + 5W-30 Service', risk: 7200 },
         ELECTRICAL: { prev: '$490', desc: 'Alternator Regulator & Harness Service', risk: 2100 },
         POWERTRAIN: { prev: '$310', desc: 'CAC Boot / Boost Pressure Test & Clamp Kit', risk: 3600 }
     };
@@ -829,11 +829,11 @@ export function buildDeterministicAdvice(store, rcaResult) {
             ],
             immediateDriverAction: `Reduce speed to 45 mph / ≤1,250 RPM, turn cab heater to full hot to shed auxiliary heat, and pull into nearest bay (${incident.safeDriveMinutes ?? 8} min safe window).`,
             mechanicFixSteps: [
-                'Allow pressure cap to cool safely; drain upper coolant and remove Detroit DD15 thermostat housing.',
+                'Allow pressure cap to cool safely; drain upper coolant and remove 2.0L Turbo GDI thermostat housing.',
                 'Verify thermostat valve lift in 95°C hot-bath test; replace complete thermostat & seal kit.',
-                'Refill with heavy-duty ELC coolant, vacuum-purge air pockets, and confirm radiator ΔT recovers to 10–18°C under load.'
+                'Refill with OAT extended-life coolant, vacuum-purge air pockets, and confirm radiator ΔT recovers to 10–18°C under load.'
             ],
-            partsAndTools: ['DD15 Thermostat & Housing Kit', 'Heavy-Duty ELC Coolant (6 gal)', 'Vacuum Coolant Filler', 'IR Pyrometer'],
+            partsAndTools: ['OEM Thermostat & Housing Kit', 'OAT Extended-Life Coolant (2 gal)', 'Vacuum Coolant Filler', 'IR Pyrometer'],
             sanitizedPayload
         };
     }
