@@ -1,6 +1,6 @@
 """
 Condense Stage 4: ai-repair-advisor (AI Predictive & Prescriptive Service)
-Consumes stack-overflowed_incidents, calls optional Gemini LLM via GEMINI_API_KEY
+Consumes stack-overflowed_incidents, calls Groq LLM via GROQ_API_KEY / GROQ-API-KEY
 env var (with deterministic FMEA fallback), and publishes repair prescriptions
 to stack-overflowed_prescriptions.
 """
@@ -20,7 +20,12 @@ from common import (
 )
 
 GROUP_ID = "stack-overflowed_stage4-advisor"
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+GROQ_API_KEY = (os.getenv("GROQ_API_KEY") or os.getenv("GROQ-API-KEY") or "").strip()
+GROQ_MODEL = (os.getenv("GROQ_MODEL") or os.getenv("GROQ-MODEL") or "llama-3.3-70b-versatile").strip()
+
+# Cache Groq responses per (vin, incidentId, type) for 20s to avoid hitting rate limits on 1Hz streams
+_GROQ_CACHE: Dict[str, Dict[str, Any]] = {}
+GROQ_CACHE_TTL_SEC = 20.0
 
 
 def deterministic_prescription(incident: Dict[str, Any]) -> Dict[str, Any]:
@@ -108,42 +113,60 @@ def deterministic_prescription(incident: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def call_gemini_optional(incident: Dict[str, Any], fallback: Dict[str, Any]) -> Dict[str, Any]:
-    if not GEMINI_API_KEY:
+def call_groq_optional(incident: Dict[str, Any], fallback: Dict[str, Any]) -> Dict[str, Any]:
+    if not GROQ_API_KEY:
         return fallback
+
+    cache_key = f"{incident.get('vin', '')}:{incident.get('id', '')}:{incident.get('type', '')}"
+    now = time.time()
+    cached = _GROQ_CACHE.get(cache_key)
+    if cached and (now - cached["ts"]) < GROQ_CACHE_TTL_SEC:
+        return {**cached["data"], "timestamp": incident.get("timestamp")}
+
     try:
         prompt = (
-            "You are a commercial truck predictive maintenance engineer. "
-            "Given this synthetic CAN incident JSON (no PII), return ONLY JSON with keys: "
-            "headline, immediateDriverAction, possibleReasons (list of 2-3 strings), "
-            "mechanicFixSteps (list of 2-3 strings), partsAndTools (list of strings).\n"
-            f"Incident: {json.dumps(incident)}"
+            "You are a senior commercial truck predictive maintenance engineer. "
+            "Analyze this live synthetic CAN-bus fault incident and telemetry (no PII) and return ONLY valid JSON with keys: "
+            "headline (string), immediateDriverAction (string), possibleReasons (array of 2-3 concise strings explaining WHY it happened), "
+            "mechanicFixSteps (array of 2-3 concise strings explaining WHAT to do), partsAndTools (array of strings).\n"
+            f"Incident & Telemetry: {json.dumps(incident)}"
         )
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={GEMINI_API_KEY}"
         req = urllib.request.Request(
-            url,
+            "https://api.groq.com/openai/v1/chat/completions",
             data=json.dumps({
-                "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {"responseMimeType": "application/json"},
+                "model": GROQ_MODEL,
+                "messages": [
+                    {"role": "system", "content": "Respond only with valid JSON matching the requested schema."},
+                    {"role": "user", "content": prompt},
+                ],
+                "response_format": {"type": "json_object"},
+                "temperature": 0.2,
             }).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {GROQ_API_KEY}",
+                "User-Agent": "PulseFleet/1.0",
+            },
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=6) as resp:
+        with urllib.request.urlopen(req, timeout=8) as resp:
             body = json.loads(resp.read().decode("utf-8"))
-        text = body["candidates"][0]["content"]["parts"][0]["text"]
+        text = body["choices"][0]["message"]["content"]
         parsed = json.loads(text)
-        return {
+        result = {
             **fallback,
             "sourceMode": "LIVE_AI",
-            "sourceLabel": "Condense Stage 4 Gemini AI Advisor",
+            "sourceLabel": f"Condense Stage 4 Groq AI ({GROQ_MODEL})",
             "headline": parsed.get("headline", fallback["headline"]),
             "immediateDriverAction": parsed.get("immediateDriverAction", fallback["immediateDriverAction"]),
             "possibleReasons": parsed.get("possibleReasons", fallback["possibleReasons"]),
             "mechanicFixSteps": parsed.get("mechanicFixSteps", fallback["mechanicFixSteps"]),
             "partsAndTools": parsed.get("partsAndTools", fallback["partsAndTools"]),
         }
-    except Exception:
+        _GROQ_CACHE[cache_key] = {"ts": now, "data": result}
+        return result
+    except Exception as exc:
+        print(f"[Stage 4] Groq fallback ({exc})", flush=True)
         return fallback
 
 
@@ -153,13 +176,13 @@ def main():
         try:
             consumer = make_consumer(TOPIC_INCIDENTS, GROUP_ID)
             producer = make_producer()
-            print(f"[Stage 4: ai-repair-advisor] Subscribed to {TOPIC_INCIDENTS}", flush=True)
+            print(f"[Stage 4: ai-repair-advisor] Subscribed to {TOPIC_INCIDENTS} (Groq enabled={bool(GROQ_API_KEY)})", flush=True)
             for msg in consumer:
                 incident = msg.value
                 if not isinstance(incident, dict):
                     continue
                 fallback = deterministic_prescription(incident)
-                prescription = call_gemini_optional(incident, fallback)
+                prescription = call_groq_optional(incident, fallback)
                 producer.send(
                     TOPIC_PRESCRIPTIONS,
                     key=str(prescription["vin"]).encode("utf-8"),

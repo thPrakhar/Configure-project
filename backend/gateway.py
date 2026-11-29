@@ -37,8 +37,8 @@ TOPIC_NORM = os.getenv("TOPIC_TELEMETRY_NORM", "stack-overflowed_telemetry-norma
 TOPIC_INCIDENTS = os.getenv("TOPIC_INCIDENTS", "stack-overflowed_incidents")
 TOPIC_PRESCRIPTIONS = os.getenv("TOPIC_PRESCRIPTIONS", "stack-overflowed_prescriptions")
 GROUP_ID = os.getenv("KAFKA_GATEWAY_GROUP", "stack-overflowed_ui-gateway")
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+GROQ_API_KEY = (os.getenv("GROQ_API_KEY") or os.getenv("GROQ-API-KEY") or "").strip()
+GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile").strip()
 
 subscribers_lock = threading.Lock()
 subscribers: set[queue.Queue] = set()
@@ -184,37 +184,47 @@ class GatewayHandler(BaseHTTPRequestHandler):
         if self.path == "/api/diagnose":
             length = int(self.headers.get("Content-Length", "0"))
             payload = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
-            if not GEMINI_API_KEY:
+            if not GROQ_API_KEY:
                 self.send_response(503)
                 self._cors()
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
-                self.wfile.write(json.dumps({"error": "GEMINI_API_KEY not configured; using deterministic fallback"}).encode("utf-8"))
+                self.wfile.write(json.dumps({"error": "GROQ_API_KEY not configured; using deterministic fallback"}).encode("utf-8"))
                 return
             try:
                 prompt = (
                     "You are a senior commercial vehicle predictive maintenance engineer. "
-                    "Analyze this synthetic CAN telemetry summary (no PII) and return ONLY valid JSON with keys: "
+                    "Analyze this synthetic CAN telemetry summary & fault logs (no PII) and return ONLY valid JSON with keys: "
                     "headline (string), confidenceLabel (string), etaText (string), "
-                    "possibleReasons (array of 2-3 concise strings), immediateDriverAction (string), "
-                    "mechanicFixSteps (array of 2-3 concise strings), partsAndTools (array of strings).\n"
+                    "possibleReasons (array of 2-3 concise strings explaining why it happened), "
+                    "immediateDriverAction (string), "
+                    "mechanicFixSteps (array of 2-3 concise strings explaining what to do), "
+                    "partsAndTools (array of strings).\n"
                     f"Telemetry: {json.dumps(payload)}"
                 )
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}"
                 req = urllib.request.Request(
-                    url,
+                    "https://api.groq.com/openai/v1/chat/completions",
                     data=json.dumps({
-                        "contents": [{"parts": [{"text": prompt}]}],
-                        "generationConfig": {"responseMimeType": "application/json"},
+                        "model": GROQ_MODEL,
+                        "messages": [
+                            {"role": "system", "content": "Respond only with valid JSON matching the requested schema."},
+                            {"role": "user", "content": prompt},
+                        ],
+                        "response_format": {"type": "json_object"},
+                        "temperature": 0.2,
                     }).encode("utf-8"),
-                    headers={"Content-Type": "application/json"},
+                    headers={
+                        "Content-Type": "application/json",
+                        "Authorization": f"Bearer {GROQ_API_KEY}",
+                        "User-Agent": "PulseFleet/1.0",
+                    },
                     method="POST",
                 )
                 with urllib.request.urlopen(req, timeout=8) as r:
                     raw_resp = json.loads(r.read().decode("utf-8"))
-                text = raw_resp["candidates"][0]["content"]["parts"][0]["text"]
+                text = raw_resp["choices"][0]["message"]["content"]
                 parsed = json.loads(text)
-                parsed["model"] = GEMINI_MODEL
+                parsed["model"] = GROQ_MODEL
                 resp_bytes = json.dumps(parsed).encode("utf-8")
                 self.send_response(200)
                 self._cors()
