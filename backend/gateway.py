@@ -83,7 +83,7 @@ TOPIC_INCIDENTS = os.getenv("TOPIC_INCIDENTS", "stack-overflowed_incidents")
 TOPIC_PRESCRIPTIONS = os.getenv("TOPIC_PRESCRIPTIONS", "stack-overflowed_prescriptions")
 GROUP_ID = os.getenv("KAFKA_GATEWAY_GROUP", "stack-overflowed_ui-gateway")
 GROQ_API_KEY = (os.getenv("GROQ_API_KEY") or os.getenv("GROQ-API-KEY") or "").strip()
-GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile").strip()
+GROQ_MODEL = (os.getenv("GROQ_MODEL") or os.getenv("GROQ-MODEL") or "llama-3.3-70b-versatile").strip()
 
 subscribers_lock = threading.Lock()
 subscribers: set[queue.Queue] = set()
@@ -281,7 +281,13 @@ class GatewayHandler(BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(resp_bytes)
             except Exception as exc:
-                err_bytes = json.dumps({"error": str(exc)}).encode("utf-8")
+                detail = str(exc)
+                if hasattr(exc, "read"):
+                    try:
+                        detail = exc.read().decode("utf-8", errors="ignore") or detail
+                    except Exception:
+                        pass
+                err_bytes = json.dumps({"error": detail, "model": GROQ_MODEL}).encode("utf-8")
                 self.send_response(502)
                 self._cors()
                 self.send_header("Content-Type", "application/json")
