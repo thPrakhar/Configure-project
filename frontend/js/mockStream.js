@@ -126,9 +126,18 @@ function _doEvaluateAndRender() {
         },
         onAnalyzeCopilot: async () => {
             const btn = document.getElementById('btn-ai-diagnose');
-            if (btn) btn.textContent = 'Analyzing...';
-            store._liveCopilotAdvice = await generateDiagnosticAdvice(store, rcaResult, store.copilotEndpoint);
-            if (btn) btn.textContent = 'Analyze with Groq AI';
+            if (btn) {
+                btn.disabled = true;
+                btn.classList.add('opacity-60', 'cursor-wait');
+                btn.textContent = 'Analyzing with Groq AI...';
+            }
+            const endpoint = (store.copilotEndpoint || '/api/diagnose').trim();
+            store._liveCopilotAdvice = await generateDiagnosticAdvice(store, rcaResult, endpoint);
+            if (btn) {
+                btn.disabled = false;
+                btn.classList.remove('opacity-60', 'cursor-wait');
+                btn.textContent = 'Analyze with Groq AI';
+            }
             evaluateAndRender();
         }
     });
