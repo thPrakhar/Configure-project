@@ -67,8 +67,11 @@ def build_packet(mode: str, step: int, walk: dict) -> dict:
             "boostPressure": 19.1,
         }
     elif mode == "SENSOR_SHORT":
+        # Step 1 establishes 88.2C baseline in Stage 2's buffer; Step 2+ spikes to 128.4C (+40.2C/1s)
+        # so Stage 2's physical plausibility gate ("Liar Sensor") reliably triggers.
+        temp_val = 88.2 if step <= 1 else round(128.4 + math.sin(phase) * 0.6, 1)
         values = {
-            "coolantTemp": round(128.4 + math.sin(phase) * 0.6, 1),
+            "coolantTemp": temp_val,
             "radiatorDelta": 14.2,
             "oilPressure": 38.0,
             "oilTemp": 94.0,

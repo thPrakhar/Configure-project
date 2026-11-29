@@ -112,15 +112,24 @@ def kafka_consumer_loop():
                 data = msg.value
                 if not isinstance(data, dict):
                     continue
+                with scenario_lock:
+                    active_mode = active_scenario["mode"]
+
                 if msg.topic == TOPIC_NORM:
+                    if active_mode and data.get("scenario") != active_mode:
+                        continue
                     stats["telemetry_rx"] += 1
                     latest_state["telemetry"] = data
                     broadcast("telemetry", data)
                 elif msg.topic == TOPIC_INCIDENTS:
+                    if active_mode and data.get("vin") != "VIN-8820":
+                        continue
                     stats["incidents_rx"] += 1
                     latest_state["incident"] = data
                     broadcast("incident", data)
                 elif msg.topic == TOPIC_PRESCRIPTIONS:
+                    if active_mode and data.get("vin") != "VIN-8820":
+                        continue
                     stats["prescriptions_rx"] += 1
                     latest_state["prescription"] = data
                     broadcast("prescription", data)
@@ -228,9 +237,13 @@ class GatewayHandler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
             mode = body.get("mode")
             with scenario_lock:
-                active_scenario["mode"] = mode if mode in ("RANDOM_CAN", "NORMAL", "THERMOSTAT_FAILURE", "SENSOR_SHORT", "ALTERNATOR_FAILURE") else None
+                # CONDENSE_LIVE / RANDOM_CAN / None -> return to Stage 1 Condense live stream
+                active_scenario["mode"] = mode if mode in ("NORMAL", "THERMOSTAT_FAILURE", "SENSOR_SHORT", "ALTERNATOR_FAILURE") else None
                 active_scenario["step"] = 0
-            resp = json.dumps({"ok": True, "mode": active_scenario["mode"]}).encode("utf-8")
+                if active_scenario["mode"] is None:
+                    latest_state["incident"] = None
+                    latest_state["prescription"] = None
+            resp = json.dumps({"ok": True, "mode": active_scenario["mode"] or "CONDENSE_LIVE"}).encode("utf-8")
             self.send_response(200)
             self._cors()
             self.send_header("Content-Type", "application/json")

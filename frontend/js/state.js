@@ -5,7 +5,7 @@
 
 import { normalizePayload, SENSOR_REGISTRY } from './adapter.js';
 
-const STORAGE_KEY = 'pulsefleet_store_v3';
+const STORAGE_KEY = 'pulsefleet_store_v4';
 const BUFFER_CAPACITY = 60;
 const LOG_CAPACITY = 40;
 
@@ -23,13 +23,13 @@ export const VEHICLE_METADATA = {
 function createInitialState() {
     return {
         activeVehicle: { ...VEHICLE_METADATA },
-        scenarioMode: 'RANDOM_CAN',
+        scenarioMode: 'CONDENSE_LIVE',
         scenarioStep: 0,
         packetSeq: 0,
         streamPaused: true,
         logCategoryFilter: 'ALL',
-        streamSource: 'SIMULATOR',
-        condenseStreamUrl: 'http://127.0.0.1:8080/api/stream',
+        streamSource: 'CONDENSE_SSE',
+        condenseStreamUrl: '/api/stream',
         copilotEndpoint: '/api/diagnose',
         inspectedHistoryId: null,
         latestMetrics: {},
