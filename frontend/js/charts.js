@@ -39,8 +39,8 @@ export function updateRollingTelemetryChart(rollingHistory = [], baselineCoolant
                     {
                         label: 'Coolant Temp (°C)',
                         data: coolantData,
-                        borderColor: '#DC2626',
-                        backgroundColor: 'rgba(220, 38, 38, 0.06)',
+                        borderColor: '#F87171',
+                        backgroundColor: 'rgba(248, 113, 113, 0.10)',
                         borderWidth: 2,
                         tension: 0.25,
                         pointRadius: 0,
@@ -50,7 +50,7 @@ export function updateRollingTelemetryChart(rollingHistory = [], baselineCoolant
                     {
                         label: `Baseline (${baselineCoolant.toFixed(1)}°C)`,
                         data: baselineData,
-                        borderColor: '#94A3B8',
+                        borderColor: '#64748B',
                         borderWidth: 1.5,
                         borderDash: [6, 4],
                         pointRadius: 0,
@@ -59,8 +59,8 @@ export function updateRollingTelemetryChart(rollingHistory = [], baselineCoolant
                     {
                         label: 'Oil Pressure (PSI)',
                         data: oilData,
-                        borderColor: '#0891B2',
-                        backgroundColor: 'rgba(8, 145, 178, 0.06)',
+                        borderColor: '#22D3EE',
+                        backgroundColor: 'rgba(34, 211, 238, 0.10)',
                         borderWidth: 2,
                         tension: 0.25,
                         pointRadius: 0,
@@ -80,7 +80,9 @@ export function updateRollingTelemetryChart(rollingHistory = [], baselineCoolant
                 plugins: {
                     legend: { display: false },
                     tooltip: {
-                        backgroundColor: '#0F172A',
+                        backgroundColor: '#090D16',
+                        borderColor: '#1E293B',
+                        borderWidth: 1,
                         titleFont: { family: 'JetBrains Mono', size: 11 },
                         bodyFont: { family: 'JetBrains Mono', size: 11 },
                         padding: 8
@@ -88,9 +90,9 @@ export function updateRollingTelemetryChart(rollingHistory = [], baselineCoolant
                 },
                 scales: {
                     x: {
-                        grid: { color: '#F1F5F9' },
+                        grid: { color: 'rgba(148, 163, 184, 0.10)' },
                         ticks: {
-                            color: '#64748B',
+                            color: '#94A3B8',
                             font: { family: 'JetBrains Mono', size: 10 },
                             maxTicksLimit: 7
                         }
@@ -98,9 +100,9 @@ export function updateRollingTelemetryChart(rollingHistory = [], baselineCoolant
                     y: {
                         min: 20,
                         max: 135,
-                        grid: { color: '#E2E8F0' },
+                        grid: { color: 'rgba(148, 163, 184, 0.14)' },
                         ticks: {
-                            color: '#64748B',
+                            color: '#94A3B8',
                             font: { family: 'JetBrains Mono', size: 10 }
                         }
                     }
@@ -230,7 +232,7 @@ export function renderBlackboxReplay(frames = [], initialOffset = 0, onCursorCha
                     {
                         label: 'Engine Coolant (°C)',
                         data: coolantData,
-                        borderColor: '#DC2626',
+                        borderColor: '#F87171',
                         borderWidth: 2,
                         tension: 0.2,
                         pointRadius: 0
@@ -238,7 +240,7 @@ export function renderBlackboxReplay(frames = [], initialOffset = 0, onCursorCha
                     {
                         label: 'Oil Pressure (PSI)',
                         data: oilData,
-                        borderColor: '#0891B2',
+                        borderColor: '#22D3EE',
                         borderWidth: 1.8,
                         tension: 0.2,
                         pointRadius: 0
@@ -246,7 +248,7 @@ export function renderBlackboxReplay(frames = [], initialOffset = 0, onCursorCha
                     {
                         label: 'Radiator Core ΔT (°C)',
                         data: radData,
-                        borderColor: '#059669',
+                        borderColor: '#34D399',
                         borderWidth: 1.8,
                         tension: 0.2,
                         pointRadius: 0
@@ -264,21 +266,23 @@ export function renderBlackboxReplay(frames = [], initialOffset = 0, onCursorCha
                         position: 'bottom',
                         labels: {
                             boxWidth: 12,
-                            color: '#64748B',
+                            color: '#CBD5E1',
                             font: { family: 'JetBrains Mono', size: 10 }
                         }
                     },
                     tooltip: {
-                        backgroundColor: '#0F172A',
+                        backgroundColor: '#090D16',
+                        borderColor: '#1E293B',
+                        borderWidth: 1,
                         titleFont: { family: 'JetBrains Mono', size: 11 },
                         bodyFont: { family: 'JetBrains Mono', size: 11 }
                     }
                 },
                 scales: {
                     x: {
-                        grid: { color: '#F1F5F9' },
+                        grid: { color: 'rgba(148, 163, 184, 0.10)' },
                         ticks: {
-                            color: '#64748B',
+                            color: '#94A3B8',
                             font: { family: 'JetBrains Mono', size: 10 },
                             maxTicksLimit: 7
                         }
@@ -286,9 +290,9 @@ export function renderBlackboxReplay(frames = [], initialOffset = 0, onCursorCha
                     y: {
                         min: 0,
                         max: 135,
-                        grid: { color: '#E2E8F0' },
+                        grid: { color: 'rgba(148, 163, 184, 0.14)' },
                         ticks: {
-                            color: '#64748B',
+                            color: '#94A3B8',
                             font: { family: 'JetBrains Mono', size: 10 }
                         }
                     }
@@ -397,8 +401,8 @@ export function updateRulTrajectoryChart(labels = [], fullLoadSeries = [], derat
                     {
                         label: 'Current / Cruise (°C)',
                         data: fullLoadSeries,
-                        borderColor: '#2563EB',
-                        backgroundColor: 'rgba(37, 99, 235, 0.08)',
+                        borderColor: '#60A5FA',
+                        backgroundColor: 'rgba(59, 130, 246, 0.14)',
                         borderWidth: 2.5,
                         tension: 0.25,
                         pointRadius: 3,
@@ -407,7 +411,7 @@ export function updateRulTrajectoryChart(labels = [], fullLoadSeries = [], derat
                     {
                         label: 'Limp-Home Derate (°C)',
                         data: derateSeries,
-                        borderColor: '#059669',
+                        borderColor: '#34D399',
                         borderWidth: 2,
                         borderDash: [5, 4],
                         tension: 0.25,
@@ -417,7 +421,7 @@ export function updateRulTrajectoryChart(labels = [], fullLoadSeries = [], derat
                     {
                         label: '120°C Head Gasket Limit',
                         data: limitSeries,
-                        borderColor: '#DC2626',
+                        borderColor: '#F87171',
                         borderWidth: 1.5,
                         borderDash: [3, 3],
                         pointRadius: 0,
@@ -433,7 +437,9 @@ export function updateRulTrajectoryChart(labels = [], fullLoadSeries = [], derat
                 plugins: {
                     legend: { display: false },
                     tooltip: {
-                        backgroundColor: '#0F172A',
+                        backgroundColor: '#090D16',
+                        borderColor: '#1E293B',
+                        borderWidth: 1,
                         titleFont: { family: 'JetBrains Mono', size: 11 },
                         bodyFont: { family: 'JetBrains Mono', size: 11 },
                         padding: 8
@@ -441,14 +447,14 @@ export function updateRulTrajectoryChart(labels = [], fullLoadSeries = [], derat
                 },
                 scales: {
                     x: {
-                        grid: { color: '#F1F5F9' },
-                        ticks: { color: '#64748B', font: { family: 'JetBrains Mono', size: 10 } }
+                        grid: { color: 'rgba(148, 163, 184, 0.10)' },
+                        ticks: { color: '#94A3B8', font: { family: 'JetBrains Mono', size: 10 } }
                     },
                     y: {
                         min: 70,
                         max: 135,
-                        grid: { color: '#E2E8F0' },
-                        ticks: { color: '#64748B', font: { family: 'JetBrains Mono', size: 10 } }
+                        grid: { color: 'rgba(148, 163, 184, 0.14)' },
+                        ticks: { color: '#94A3B8', font: { family: 'JetBrains Mono', size: 10 } }
                     }
                 }
             }

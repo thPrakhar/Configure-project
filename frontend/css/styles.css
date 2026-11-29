@@ -1,16 +1,17 @@
 :root {
-    --pf-canvas: #F8FAFC;
-    --pf-surface: #FFFFFF;
-    --pf-border-subtle: #E2E8F0;
-    --pf-text-primary: #0F172A;
-    --pf-text-secondary: #64748B;
-    --pf-accent: #2563EB;
-    --pf-nominal: #047857;
-    --pf-nominal-bg: #ECFDF5;
-    --pf-warning: #B45309;
-    --pf-warning-bg: #FFFBEB;
-    --pf-critical: #B91C1C;
-    --pf-critical-bg: #FEF2F2;
+    color-scheme: dark;
+    --pf-canvas: #090D16;
+    --pf-surface: #111827;
+    --pf-border-subtle: #1E293B;
+    --pf-text-primary: #F1F5F9;
+    --pf-text-secondary: #94A3B8;
+    --pf-accent: #3B82F6;
+    --pf-nominal: #34D399;
+    --pf-nominal-bg: rgba(16, 185, 129, 0.12);
+    --pf-warning: #FBBF24;
+    --pf-warning-bg: rgba(245, 158, 11, 0.12);
+    --pf-critical: #F87171;
+    --pf-critical-bg: rgba(239, 68, 68, 0.14);
 }
 
 html,
@@ -23,13 +24,75 @@ body {
     font-variant-numeric: tabular-nums;
 }
 
+/* Dark-mode adapters for utility classes emitted by dynamic JS/HTML */
+.bg-blue-50,
+.bg-blue-50\/80 {
+    background-color: rgba(59, 130, 246, 0.14) !important;
+}
+
+.bg-slate-100,
+.hover\:bg-slate-100:hover {
+    background-color: #1E293B !important;
+}
+
+.bg-white {
+    background-color: #111827 !important;
+}
+
+.border-blue-200 {
+    border-color: rgba(59, 130, 246, 0.35) !important;
+}
+
+.border-emerald-200 {
+    border-color: rgba(52, 211, 153, 0.32) !important;
+}
+
+.border-amber-200,
+.border-amber-300 {
+    border-color: rgba(251, 191, 36, 0.35) !important;
+}
+
+.border-red-200,
+.border-red-300 {
+    border-color: rgba(248, 113, 113, 0.4) !important;
+}
+
+.border-slate-200 {
+    border-color: #1E293B !important;
+}
+
+/* Subtle dark elevation on floating dock */
+#pf-sim-dock {
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(8px);
+}
+
+/* Custom dark scrollbar */
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: #090D16;
+}
+
+::-webkit-scrollbar-thumb {
+    background: #1E293B;
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: #334155;
+}
+
 /* Custom range scrubber track for Diagnostics 60s black-box replay */
 input[type="range"].pf-scrubber {
     -webkit-appearance: none;
     appearance: none;
     height: 6px;
     border-radius: 9999px;
-    background: #E2E8F0;
+    background: #1E293B;
     outline: none;
 }
 
@@ -40,8 +103,8 @@ input[type="range"].pf-scrubber::-webkit-slider-thumb {
     height: 16px;
     border-radius: 9999px;
     background: var(--pf-accent);
-    border: 2px solid #FFFFFF;
-    box-shadow: 0 0 0 1px #CBD5E1;
+    border: 2px solid #090D16;
+    box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.6);
     cursor: pointer;
 }
 
@@ -50,7 +113,7 @@ input[type="range"].pf-scrubber::-moz-range-thumb {
     height: 16px;
     border-radius: 9999px;
     background: var(--pf-accent);
-    border: 2px solid #FFFFFF;
-    box-shadow: 0 0 0 1px #CBD5E1;
+    border: 2px solid #090D16;
+    box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.6);
     cursor: pointer;
 }
