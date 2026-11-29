@@ -1,9 +1,9 @@
-# PulseFleet — Real-Time Vehicle Health & Predictive Maintenance Digital Twin
+# PulseFleet — Real-Time Single-Vehicle Health & Predictive Maintenance Digital Twin
 
 **Configure 2026 Hackathon (Condense × Bosch MPS)**  
 Built by **Team Stack Overflowed** (`stack-overflowed`).
 
-PulseFleet is a cloud-native, event-driven vehicle predictive maintenance platform running a **4-stage streaming pipeline on Condense** over Kafka (`SASL_PLAINTEXT` / `SCRAM-SHA-512`), paired with a live Digital Twin, deterministic FMEA diagnostics, RUL forecasting, and an optional Gemini AI repair copilot.
+PulseFleet is a real-time, event-driven **single-vehicle predictive maintenance digital twin** (`VIN-8820` / `CONNECTED-TRUCK-01`, Freightliner Cascadia 126 / Detroit DD15 Gen 5) running a **4-stage streaming pipeline on Condense** over Kafka (`SASL_PLAINTEXT` / `SCRAM-SHA-512`), paired with a dark-mode telemetry UI, deterministic FMEA + "Liar Sensor" plausibility gating, physics-informed RUL forecasting, SQLite incident persistence, and live **Groq AI (`llama-3.3-70b-versatile`)** root-cause diagnostics.
 
 ---
 
@@ -12,53 +12,58 @@ PulseFleet is a cloud-native, event-driven vehicle predictive maintenance platfo
 ```mermaid
 flowchart LR
   subgraph Condense["Condense Cloud Pipeline (app.condense.io)"]
-    S1["Stage 1: can-raw-source<br/>(APP_STAGE=source)"]
-    S2["Stage 2: can-telemetry-refiner<br/>(APP_STAGE=refiner)"]
-    S3["Stage 3: fmea-incident-router<br/>(APP_STAGE=incidents)"]
-    S4["Stage 4: ai-repair-advisor<br/>(APP_STAGE=advisor)"]
+    S1["Stage 1: CAN-raw-source<br/>(APP_STAGE=stage1_source)"]
+    S2["Stage 2: CAN-telemetry-refiner<br/>(APP_STAGE=stage2_refiner)"]
+    S3["Stage 3: FMEA-incident-router<br/>(APP_STAGE=stage3_incidents)"]
+    S4["Stage 4: ai-repair-advisor<br/>(APP_STAGE=stage4_advisor)"]
 
     S1 -- "stack-overflowed_can-raw" --> S2
     S2 -- "stack-overflowed_telemetry-normalized" --> S3
     S3 -- "stack-overflowed_incidents" --> S4
   end
 
-  subgraph Bridge["Local / Edge Gateway (127.0.0.1:8080)"]
-    GW["backend/gateway.py<br/>Kafka → SSE Stream + /api/diagnose"]
+  subgraph Bridge["Gateway & Persistence (backend/gateway.py)"]
+    GW["Kafka → SSE (/api/stream)<br/>Scenario Injector (/api/scenario)<br/>AI Proxy (/api/diagnose)"]
+    DB[("SQLite History<br/>/api/history")]
+    GW --> DB
   end
 
   subgraph UI["Web Dashboard (frontend/)"]
     TWIN["twin.html<br/>Live Digital Twin"]
-    DIAG["diagnostics.html<br/>FMEA + AI Copilot"]
-    LIFE["lifecycle.html<br/>RUL & Prognostics"]
+    DIAG["diagnostics.html<br/>FMEA + Groq AI"]
+    LIFE["lifecycle.html<br/>RUL & Thermal Forecast"]
   end
 
+  UI -- "POST /api/scenario" --> GW
+  GW -- "stack-overflowed_can-raw" --> S2
   S2 -- "telemetry-normalized" --> GW
   S3 -- "incidents" --> GW
   S4 -- "prescriptions" --> GW
   GW -- "SSE (/api/stream)" --> UI
-  GW <-- "Gemini REST API (optional)" --> GEM["Google Gemini<br/>(gemini-2.5-flash)"]
+  S4 <-- "Groq REST API" --> GROQ["Groq LLM<br/>(llama-3.3-70b-versatile)"]
+  GW <-- "Groq REST API" --> GROQ
 ```
 
-### Why Stage 1 & the SSE Gateway are structured this way
-- **Stage 1 (`can-raw-source`)** generates realistic J1939 CAN-bus hex frames (`0x18FEEF00`, `0x18FEEE00`, `0x0CF00400`, etc.) directly inside Condense so the streaming pipeline runs continuously without requiring physical vehicle hardware.
-- **`backend/gateway.py`** bridges Condense Kafka output topics (`telemetry-normalized`, `incidents`, `prescriptions`) to browser Server-Sent Events (`/api/stream`) because Condense Transform containers do not expose a public browser HTTPS/SSE endpoint.
+### Why the Pipeline & Gateway Are Structured This Way
+- **100% Condense-Backed Streaming:** All telemetry, fault scenarios (`Normal Cruise`, `Thermostat Failure`, `Sensor Wiring Short`, `Alternator Deficit`, and `Random Fault Anomaly`), and AI prescriptions flow through Kafka and Condense Transforms — there is no fake browser-only simulator.
+- **`backend/gateway.py`** bridges Condense Kafka output topics (`telemetry-normalized`, `incidents`, `prescriptions`) to browser Server-Sent Events (`/api/stream`), persists incidents/prescriptions to SQLite (`/api/history`), and injects interactive fault scenarios into `stack-overflowed_can-raw`.
 
 ---
 
 ## Condense 4-Stage Pipeline (`condense-app/`)
 
-All 4 stages share one container image ([`Dockerfile`](Dockerfile)) selected via `APP_STAGE` and launched in exec form via [`condense-app/run_stage.py`](condense-app/run_stage.py):
+All 4 stages share one container image ([`Dockerfile`](Dockerfile)) selected via `APP_STAGE` and launched in exec form via [`condense-app/run_stage.py`](condense-app/run_stage.py) (preserving hyphenated Condense env vars such as `KAFKA-PASSWORD` and `GROQ-API-KEY`):
 
 | Stage | Condense Name | `APP_STAGE` | Input Topic | Output Topic |
 | :--- | :--- | :--- | :--- | :--- |
-| 1 | `can-raw-source` | `source` | *(synthetic J1939 CAN generator)* | `stack-overflowed_can-raw` |
-| 2 | `can-telemetry-refiner` | `refiner` | `stack-overflowed_can-raw` | `stack-overflowed_telemetry-normalized` |
-| 3 | `fmea-incident-router` | `incidents` | `stack-overflowed_telemetry-normalized` | `stack-overflowed_incidents` |
-| 4 | `ai-repair-advisor` | `advisor` | `stack-overflowed_incidents` | `stack-overflowed_prescriptions` |
+| 1 | `CAN-raw-source` | `stage1_source` | *(synthetic J1939 CAN generator)* | `stack-overflowed_can-raw` |
+| 2 | `CAN-telemetry-refiner` | `stage2_refiner` | `stack-overflowed_can-raw` | `stack-overflowed_telemetry-normalized` |
+| 3 | `FMEA-incident-router` | `stage3_incidents` | `stack-overflowed_telemetry-normalized` | `stack-overflowed_incidents` |
+| 4 | `ai-repair-advisor` | `stage4_advisor` | `stack-overflowed_incidents` | `stack-overflowed_prescriptions` |
 
 ---
 
-## Quick Start (Dashboard + Live Condense Stream)
+## Quick Start & Demo Reproduction
 
 ### 1. Configure environment variables
 Copy `.env.example` to `.env` (never commit `.env`):
@@ -67,30 +72,45 @@ Copy `.env.example` to `.env` (never commit `.env`):
 cp .env.example .env
 ```
 
-Fill in your Condense Kafka credentials in `.env`:
+Fill in your Condense Kafka credentials (and optional Groq key) in `.env`:
 
 ```env
 KAFKA_BOOTSTRAP=20.219.168.118:9093
 KAFKA_USERNAME=stack-overflowed
 KAFKA_PASSWORD=your_kafka_password
-KAFKA_TOPIC_PREFIX=stack-overflowed_
-# Optional: enables live Gemini AI repair plans on POST /api/diagnose
-GEMINI_API_KEY=your_gemini_api_key
-GEMINI_MODEL=gemini-2.5-flash
+# Optional: enables live Groq AI diagnostics on Stage 4 & POST /api/diagnose
+GROQ_API_KEY=your_groq_api_key
+GROQ_MODEL=llama-3.3-70b-versatile
 ```
 
 ### 2. Install Python dependencies & start the Gateway
 ```bash
-pip install kafka-python-ng python-dotenv
+pip install -r requirements.txt
 python backend/gateway.py
 ```
 
-### 3. Open the Dashboard
-- **Digital Twin:** `http://127.0.0.1:8080/twin.html`
-- **Diagnostics & Repair:** `http://127.0.0.1:8080/diagnostics.html`
-- **Lifecycle & Predictions:** `http://127.0.0.1:8080/lifecycle.html`
+### 3. Reproduce the Demo
+1. Open **`http://127.0.0.1:8080/twin.html`** and click **Start Stream** in the bottom-right **Condense Stream** panel.
+2. **Thermostat Failure (`INC-01`):** Click **3. Thermostat Valve Failure** → watch coolant climb toward `106.8°C` while radiator ΔT collapses.
+3. **Liar Sensor Plausibility Gate (`INC-S1`):** Click **4. Sensor Wiring Short** → Stage 2 detects a `+40°C/1s` jump with flat RPM & oil pressure and suppresses false emergency shutdown.
+4. **Live Groq AI on Unseen Faults (`INC-A1`):** Click **6. Random Fault Anomaly**, open **`diagnostics.html`**, and click **Analyze with Groq AI** to inspect live root-cause reasoning and repair steps.
+5. **Thermal Trajectory & Limp-Home Derate:** Open **`lifecycle.html`** and adjust the **Cruise Speed** and **Ambient Temp** sliders to compare full-cruise vs. 45 mph derate curves.
 
-> **Offline / Demo Mode:** The frontend also includes a deterministic browser-side simulator and FMEA engine, so all 3 pages work standalone even without an active Kafka connection.
+---
+
+## Challenges, Limitations & Next Steps
+
+### Challenges Solved
+- **Condense Hyphenated Env Vars:** POSIX `sh -c` strips env vars containing hyphens (`KAFKA-PASSWORD`, `GROQ-API-KEY`); resolved by using exec-form `CMD ["python3", "/app/condense-app/run_stage.py"]` in `Dockerfile`.
+- **Noisy Baseline vs. Incident Flooding:** Added a 3-consecutive-frame latch in Stage 3 (`stage3_incidents.py`) and tightened Stage 1 cruise jitter so transient sensor noise does not flood `stack-overflowed_incidents`.
+
+### Current Limitations
+- **Single-Vehicle Scope:** Designed specifically for deep powertrain diagnostics on one connected commercial truck (`VIN-8820` / `CONNECTED-TRUCK-01`) rather than multi-vehicle fleet dispatch.
+- **Synthetic Telemetry & Physics-Informed RUL Heuristics:** CAN frames are synthetically generated (`stage1_source.py` / `producer.py`); RUL hours and cost-avoidance figures use deterministic thermal-headroom heuristics and industry benchmarks rather than models trained on proprietary OEM failure logs.
+
+### Next Steps
+- Ingest live J1939 CAN hardware via an edge MQTT/OBD-II gateway into `stack-overflowed_can-raw`.
+- Calibrate Weibull RUL parameters against historical fleet maintenance records.
 
 ---
 

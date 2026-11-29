@@ -1,12 +1,12 @@
 # Project Disclosures
 
 ## 1. Simulated Data & Telemetry
-- Vehicle telemetry and J1939 CAN-bus frames (`can-raw-source` / `backend/producer.py` / browser fallback stream) are **synthetically generated** to simulate realistic operating curves and fault scenarios (e.g., thermostat stuck closed, oil pressure drop, battery/alternator degradation) without requiring physical vehicle hardware.
+- Vehicle telemetry and J1939 CAN-bus frames (`condense-app/stage1_source.py` and `backend/producer.py`) are **synthetically generated** to simulate realistic single-vehicle operating curves and fault scenarios (thermostat stuck closed, wiring harness short, alternator charging deficit, and randomized multi-sensor anomalies) without requiring physical vehicle hardware.
 
 ## 2. Diagnostic & AI Systems
-- **Deterministic FMEA Engine:** Core anomaly detection, fault classification (`INC-01`, `INC-S1`, `INC-E1`, `INC-A1`), and Remaining Useful Life (RUL) calculations use a deterministic rule-based FMEA engine in both [`condense-app/stage3_incidents.py`](condense-app/stage3_incidents.py) and [`frontend/js/rca.js`](frontend/js/rca.js).
-- **Optional Generative AI Copilot:** When `GEMINI_API_KEY` is configured in the environment, [`backend/gateway.py`](backend/gateway.py) (`POST /api/diagnose`) and [`condense-app/stage4_advisor.py`](condense-app/stage4_advisor.py) call Google's Gemini REST API (`gemini-2.5-flash`) to generate structured root-cause explanations and repair steps. If no key is provided, the system falls back cleanly to deterministic prescriptions.
-- **Development Tooling:** AI coding assistants were used during development for code generation, refactoring, debugging, and documentation.
+- **Deterministic FMEA Engine:** Core anomaly detection, fault classification (`INC-01`, `INC-S1`, `INC-E1`, `INC-A1`), and Remaining Useful Life (RUL) headroom calculations use a deterministic rule-based FMEA engine in [`condense-app/stage3_incidents.py`](condense-app/stage3_incidents.py) and [`frontend/js/rca.js`](frontend/js/rca.js).
+- **Live Generative AI Repair Advisor (Groq):** When `GROQ_API_KEY` (or `GROQ-API-KEY`) is configured on the server/Condense environment, [`condense-app/stage4_advisor.py`](condense-app/stage4_advisor.py) and [`backend/gateway.py`](backend/gateway.py) (`POST /api/diagnose`) call Groq's REST API (`llama-3.3-70b-versatile`) to synthesize root-cause explanations, driver actions, and mechanic checklists from live fault telemetry. If no key is provided, both fall back cleanly to deterministic FMEA prescriptions.
+- **AI Development Tooling:** Google Antigravity AI coding assistant was used during the 48-hour hackathon window to help scaffold frontend UI components, refactor JavaScript/Python modules, debug Condense Docker/Kafka connectivity, and draft documentation. All generated code was reviewed, syntax-checked (`python -m py_compile`), and tested end-to-end against the live Condense Kafka pipeline and browser UI by the team.
 
 ## 3. Prebuilt / Third-Party Components & Licenses
 No proprietary or closed-source UI templates were used; the dashboard (`frontend/`) was custom-built using standard open-source libraries:

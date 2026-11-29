@@ -8,6 +8,7 @@ import json
 import mimetypes
 import os
 import queue
+import sqlite3
 import threading
 import time
 import urllib.request
@@ -20,7 +21,51 @@ from kafka import KafkaConsumer, KafkaProducer
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = BASE_DIR / "frontend"
+DB_PATH = Path(os.getenv("PULSEFLEET_DB", str(BASE_DIR / "pulsefleet_history.db")))
 load_dotenv(BASE_DIR / ".env")
+db_lock = threading.Lock()
+
+
+def init_db():
+    with db_lock:
+        conn = sqlite3.connect(DB_PATH)
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, vin TEXT, ts INTEGER, payload TEXT NOT NULL)"
+        )
+        conn.commit()
+        conn.close()
+
+
+def save_event(kind: str, payload: Dict[str, Any]):
+    try:
+        with db_lock:
+            conn = sqlite3.connect(DB_PATH)
+            conn.execute(
+                "INSERT INTO events (kind, vin, ts, payload) VALUES (?, ?, ?, ?)",
+                (kind, str(payload.get("vin", "")), int(payload.get("timestamp") or time.time() * 1000), json.dumps(payload)),
+            )
+            conn.execute(
+                "DELETE FROM events WHERE id NOT IN (SELECT id FROM events ORDER BY id DESC LIMIT 100)"
+            )
+            conn.commit()
+            conn.close()
+    except Exception:
+        pass
+
+
+def load_history(limit: int = 20) -> Dict[str, Any]:
+    try:
+        with db_lock:
+            conn = sqlite3.connect(DB_PATH)
+            rows = conn.execute(
+                "SELECT kind, payload FROM events ORDER BY id DESC LIMIT ?", (limit,)
+            ).fetchall()
+            conn.close()
+        incidents = [json.loads(p) for k, p in rows if k == "incident"]
+        prescriptions = [json.loads(p) for k, p in rows if k == "prescription"]
+        return {"incidents": incidents, "prescriptions": prescriptions}
+    except Exception:
+        return {"incidents": [], "prescriptions": []}
 
 import sys
 sys.path.insert(0, str(BASE_DIR / "backend"))
@@ -126,12 +171,14 @@ def kafka_consumer_loop():
                         continue
                     stats["incidents_rx"] += 1
                     latest_state["incident"] = data
+                    save_event("incident", data)
                     broadcast("incident", data)
                 elif msg.topic == TOPIC_PRESCRIPTIONS:
                     if active_mode and data.get("vin") != "VIN-8820":
                         continue
                     stats["prescriptions_rx"] += 1
                     latest_state["prescription"] = data
+                    save_event("prescription", data)
                     broadcast("prescription", data)
         except Exception as exc:
             stats["kafka_connected"] = False
@@ -287,6 +334,16 @@ class GatewayHandler(BaseHTTPRequestHandler):
             self.wfile.write(resp)
             return
 
+        if self.path == "/api/history":
+            resp = json.dumps(load_history(20)).encode("utf-8")
+            self.send_response(200)
+            self._cors()
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(resp)))
+            self.end_headers()
+            self.wfile.write(resp)
+            return
+
         if self.path == "/api/stream":
             self.send_response(200)
             self._cors()
@@ -345,10 +402,12 @@ class QuietGatewayServer(ThreadingHTTPServer):
 
 
 def main():
+    init_db()
     threading.Thread(target=kafka_consumer_loop, daemon=True).start()
     threading.Thread(target=scenario_injector_loop, daemon=True).start()
-    port = int(os.getenv("GATEWAY_PORT", "8080"))
-    server = QuietGatewayServer(("127.0.0.1", port), GatewayHandler)
+    port = int(os.getenv("PORT") or os.getenv("GATEWAY_PORT") or "8080")
+    host = os.getenv("GATEWAY_HOST", "0.0.0.0")
+    server = QuietGatewayServer((host, port), GatewayHandler)
     print(f"[Gateway] UI + Condense SSE running at http://127.0.0.1:{port}/twin.html", flush=True)
     server.serve_forever()
 
