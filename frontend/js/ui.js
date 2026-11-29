@@ -1173,7 +1173,7 @@ function renderPrognosticsSimulator(store, hasTelemetry, incident) {
 }
 
 function renderLifecycleScreen(store) {
-    if (!document.getElementById('cost-breakdown')) return;
+    if (!document.getElementById('subsystem-stress-list')) return;
 
     const hasTelemetry = store.rollingHistory.length > 0;
     const incident = store.activeIncident;
@@ -1182,7 +1182,7 @@ function renderLifecycleScreen(store) {
 
     if (!hasTelemetry && !incident) {
         setText('lifecycle-active-context', 'Idle: Awaiting Telemetry Stream');
-        setText('limp-safe-window', 'Awaiting Live Telemetry — Connect Condense SSE or Start Generator');
+        setText('limp-safe-window', 'Awaiting Live Telemetry — Click Start Live Stream in the header');
         ['rul-thermostat', 'rul-waterpump', 'rul-oil'].forEach((prefix) => {
             setText(`${prefix}-hours`, '— hrs');
             const bar = document.getElementById(`${prefix}-bar`);
@@ -1191,13 +1191,16 @@ function renderLifecycleScreen(store) {
                 bar.className = 'h-full rounded-full bg-slate-300 transition-all duration-300';
             }
         });
-        setText('cost-preventive', '—');
-        setText('cost-preventive-desc', 'Start backend/gateway.py or click Start Generator to compute live RUL & cost avoidance.');
-        const breakdownEl = document.getElementById('cost-breakdown');
-        if (breakdownEl) {
-            breakdownEl.innerHTML = `
+        setText('driver-guidance-title', 'Awaiting Live Stream');
+        setText('driver-guidance-desc', 'Click "Start Live Stream" in the top bar to compute real-time driving limits.');
+        setText('driver-speed-cap', '—');
+        setText('driver-climate-tip', '—');
+        setText('driver-service-window', '—');
+        const stressEl = document.getElementById('subsystem-stress-list');
+        if (stressEl) {
+            stressEl.innerHTML = `
                 <div class="rounded-lg border border-borderSubtle bg-canvas p-4 text-xs text-textSecondary">
-                    No telemetry frames received yet. Live Weibull RUL projections and unplanned failure exposure will populate automatically once the stream starts.
+                    No telemetry frames received yet. Live safety margins and subsystem stress indicators will populate automatically once streaming starts.
                 </div>
             `;
         }
@@ -1225,35 +1228,95 @@ function renderLifecycleScreen(store) {
     applyRulCard('rul-waterpump-hours', 'rul-waterpump-bar', lifecycle.rulCards.waterpump);
     applyRulCard('rul-oil-hours', 'rul-oil-bar', lifecycle.rulCards.oil);
 
-    setText('cost-preventive', lifecycle.preventiveCost);
-    setText('cost-preventive-desc', lifecycle.preventiveDesc);
+    // Live Driver Guidance (derived from active incident + live sensors)
+    const m = store.latestMetrics || {};
+    const coolant = m.coolantTemp?.value ?? 88.0;
+    const oilPress = m.oilPressure?.value ?? 38.0;
+    const voltage = m.batteryVoltage?.value ?? 13.8;
+    const loadPct = m.engineLoad?.value ?? 68;
+    const incType = incident?.type;
+    const sev = incident?.severity || 'NOMINAL';
 
-    const breakdownEl = document.getElementById('cost-breakdown');
-    if (breakdownEl) {
-        const rowsHtml = lifecycle.breakdownItems.map((item) => `
-            <div class="flex items-center justify-between gap-4 rounded-lg border border-borderSubtle bg-canvas px-3.5 py-2.5">
-                <div>
-                    <div class="text-xs font-semibold text-textPrimary">${item.label}</div>
-                    <div class="text-[11px] text-textSecondary">${item.note}</div>
-                </div>
-                <span class="font-mono tabular-nums text-sm font-bold ${item.cost > 0 ? (incident ? 'text-critical' : 'text-nominal') : 'text-nominal'}">$${item.cost.toLocaleString()}</span>
-            </div>
-        `).join('');
+    const guideBadge = document.getElementById('driver-guidance-badge');
+    if (guideBadge) {
+        guideBadge.textContent = sev === 'CRITICAL' ? 'DERATE' : (sev === 'WARNING' ? 'CAUTION' : 'NORMAL');
+        guideBadge.className = `rounded px-2 py-0.5 font-mono tabular-nums text-[10px] font-semibold ${getStatusPillClasses(sev === 'CRITICAL' ? 'CRITICAL' : (sev === 'WARNING' ? 'WARNING' : 'NOMINAL'))}`;
+    }
 
-        const savingsText = lifecycle.savingsLabel || `$${lifecycle.netSavings.toLocaleString()} Saved`;
-        breakdownEl.innerHTML = `
-            <div class="space-y-2.5">${rowsHtml}</div>
-            <div class="mt-4 pt-3 border-t border-borderSubtle flex flex-wrap items-center justify-between gap-3">
+    if (incType === 'THERMOSTAT_SEIZURE' || coolant > 102) {
+        setText('driver-guidance-title', 'Reduce Load & Cool Down');
+        setText('driver-guidance-desc', 'Coolant temperature is elevated. Ease off throttle and avoid steep climbs until inspected.');
+        setText('driver-speed-cap', '≤ 45 mph / 2,200 RPM');
+        setText('driver-climate-tip', 'A/C Off · Cabin Heater Max');
+        setText('driver-service-window', 'Inspect within 15–20 mins');
+    } else if (incType === 'SENSOR_SHORT') {
+        setText('driver-guidance-title', 'Sensor Glitch — Safe to Drive');
+        setText('driver-guidance-desc', 'Engine oil and RPM are steady; only the coolant sensor reading spiked. Schedule a wiring check.');
+        setText('driver-speed-cap', 'Normal Cruise Authority');
+        setText('driver-climate-tip', 'Normal Operation');
+        setText('driver-service-window', 'Check connector at next stop');
+    } else if (incType === 'ALTERNATOR_FAILURE' || voltage < 12.6) {
+        setText('driver-guidance-title', 'Conserve Battery Power');
+        setText('driver-guidance-desc', 'Charging voltage is below 12.6V. Minimize electrical accessories to preserve battery reserve.');
+        setText('driver-speed-cap', 'Avoid Stop-Start Traffic');
+        setText('driver-climate-tip', 'Heated Seats & Defroster Off');
+        setText('driver-service-window', 'Service within 25 mins');
+    } else if (incType === 'GENERAL_ANOMALY') {
+        setText('driver-guidance-title', 'Gentle Driving Recommended');
+        setText('driver-guidance-desc', 'Multi-sensor deviation detected. Avoid hard acceleration and inspect at your next convenient stop.');
+        setText('driver-speed-cap', '≤ 55 mph / Smooth Throttle');
+        setText('driver-climate-tip', 'Minimize Heavy Accessory Load');
+        setText('driver-service-window', 'Inspect at next service bay');
+    } else {
+        setText('driver-guidance-title', 'Normal Driving Conditions');
+        setText('driver-guidance-desc', 'All engine, cooling, oil, and charging sensors are operating comfortably inside safe limits.');
+        setText('driver-speed-cap', 'Full Cruise Authority');
+        setText('driver-climate-tip', 'Normal Operation');
+        setText('driver-service-window', 'Routine 5,000 mi Service');
+    }
+
+    // Live Subsystem Stress & Margins (100% computed from real-time sensors)
+    const thermalMargin = Math.max(0, 120 - coolant);
+    const oilMargin = Math.max(0, oilPress - 22);
+    const voltMargin = voltage - 12.6;
+    const stressRows = [
+        {
+            label: 'Thermal Headroom (to 120°C limit)',
+            detail: `Coolant at ${coolant.toFixed(1)}°C`,
+            badge: `+${thermalMargin.toFixed(1)}°C margin`,
+            tone: coolant > 102 ? 'CRITICAL' : (coolant > 98 ? 'WARNING' : 'NOMINAL')
+        },
+        {
+            label: 'Oil Lubrication Margin (above 22 PSI floor)',
+            detail: `Oil pressure at ${oilPress.toFixed(1)} PSI`,
+            badge: `+${oilMargin.toFixed(1)} PSI margin`,
+            tone: oilPress < 22 ? 'CRITICAL' : (oilPress < 28 ? 'WARNING' : 'NOMINAL')
+        },
+        {
+            label: 'Charging Bus Reserve (above 12.6V)',
+            detail: `Battery bus at ${voltage.toFixed(1)} V`,
+            badge: `${voltMargin >= 0 ? '+' : ''}${voltMargin.toFixed(1)} V`,
+            tone: voltage < 12.0 ? 'CRITICAL' : (voltage < 12.6 ? 'WARNING' : 'NOMINAL')
+        },
+        {
+            label: 'Engine Load Stress',
+            detail: `Current load ${Math.round(loadPct)}%`,
+            badge: loadPct > 90 ? 'HIGH LOAD' : (loadPct > 80 ? 'MODERATE' : 'OPTIMAL'),
+            tone: loadPct > 92 ? 'CRITICAL' : (loadPct > 84 ? 'WARNING' : 'NOMINAL')
+        }
+    ];
+
+    const stressEl = document.getElementById('subsystem-stress-list');
+    if (stressEl) {
+        stressEl.innerHTML = `<div class="space-y-2.5">${stressRows.map((row) => `
+            <div class="flex items-center justify-between gap-4 rounded-lg border border-borderSubtle bg-canvas px-4 py-3">
                 <div>
-                    <div class="text-[11px] font-semibold uppercase tracking-wider text-textSecondary">Total Unplanned Exposure</div>
-                    <div class="font-mono tabular-nums text-2xl font-bold ${lifecycle.totalBreakdownCost > 0 && incident ? 'text-critical' : 'text-textPrimary'}">$${lifecycle.totalBreakdownCost.toLocaleString()}</div>
+                    <div class="text-xs font-semibold text-textPrimary">${row.label}</div>
+                    <div class="text-[11px] text-textSecondary">${row.detail}</div>
                 </div>
-                <div class="rounded-lg border border-emerald-200 bg-nominal-bg px-3.5 py-2 text-right">
-                    <div class="text-[10px] font-semibold uppercase tracking-wider text-nominal">Estimated Net Cost Avoidance</div>
-                    <div class="font-mono tabular-nums text-lg font-bold text-nominal">${savingsText}</div>
-                </div>
+                <span class="rounded px-2.5 py-1 font-mono tabular-nums text-[11px] font-semibold ${getStatusPillClasses(row.tone)} shrink-0">${row.badge}</span>
             </div>
-        `;
+        `).join('')}</div>`;
     }
 }
 

@@ -281,43 +281,47 @@
                     </div>
                 </section>
 
-                <!-- Financial Cost Avoidance Comparison -->
-                <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                    <!-- Preventive Repair Cost Card -->
+                <!-- Driver Guidance & Live Subsystem Stress (Zero Fake Cost Numbers) -->
+                <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <!-- Driver Guidance Card -->
                     <div class="lg:col-span-5 bg-surface rounded-lg border border-borderSubtle p-5 flex flex-col justify-between">
                         <div>
                             <div class="flex items-center justify-between">
-                                <span class="text-[11px] font-semibold uppercase tracking-wider text-textSecondary">Preventive Intervention</span>
-                                <span class="rounded border border-emerald-200 bg-nominal-bg px-2 py-0.5 font-mono tabular-nums text-[10px] font-semibold text-nominal">RECOMMENDED</span>
+                                <span class="text-[11px] font-semibold uppercase tracking-wider text-textSecondary">Driver Guidance</span>
+                                <span id="driver-guidance-badge" class="rounded border border-emerald-200 bg-nominal-bg px-2 py-0.5 font-mono tabular-nums text-[10px] font-semibold text-nominal">NORMAL</span>
                             </div>
                             <div class="mt-4">
-                                <div id="cost-preventive" class="font-mono tabular-nums text-4xl font-bold tracking-tight text-textPrimary">$0</div>
-                                <p id="cost-preventive-desc" class="mt-2 text-xs text-textSecondary">No Immediate Intervention Required · Next Scheduled PM in 14,800 mi</p>
+                                <div id="driver-guidance-title" class="text-xl font-bold tracking-tight text-textPrimary">Awaiting Live Stream</div>
+                                <p id="driver-guidance-desc" class="mt-2 text-xs text-textSecondary">Click "Start Live Stream" in the top bar to compute real-time driving limits.</p>
                             </div>
                         </div>
 
-                        <div class="mt-6 rounded-lg border border-borderSubtle bg-canvas p-3.5 text-xs space-y-1.5">
-                            <div class="flex items-center justify-between">
-                                <span class="text-textSecondary">Nearest Authorized Bay</span>
-                                <span class="font-mono tabular-nums font-semibold text-textPrimary">Exit 142 · 6.4 mi</span>
+                        <div class="mt-6 rounded-lg border border-borderSubtle bg-canvas p-3.5 text-xs space-y-2">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-textSecondary">Speed / RPM Cap</span>
+                                <span id="driver-speed-cap" class="font-mono tabular-nums font-semibold text-textPrimary">—</span>
                             </div>
-                            <div class="flex items-center justify-between">
-                                <span class="text-textSecondary">Parts Availability</span>
-                                <span class="font-mono tabular-nums font-semibold text-nominal">In Stock (OEM Kit)</span>
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-textSecondary">Climate / Load Tip</span>
+                                <span id="driver-climate-tip" class="font-mono tabular-nums font-semibold text-textPrimary text-right">—</span>
+                            </div>
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-textSecondary">Service Window</span>
+                                <span id="driver-service-window" class="font-mono tabular-nums font-semibold text-nominal text-right">—</span>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Unplanned Breakdown Cost Breakdown -->
+                    <!-- Live Subsystem Stress & Margins -->
                     <div class="lg:col-span-7 bg-surface rounded-lg border border-borderSubtle p-5">
                         <div class="flex items-center justify-between mb-4">
                             <div>
-                                <h2 class="text-sm font-bold text-textPrimary">Unplanned Failure Exposure Breakdown</h2>
-                                <p class="text-xs text-textSecondary">Projected cost if vehicle continues under full cruise load until thermal seizure.</p>
+                                <h2 class="text-sm font-bold text-textPrimary">Live Subsystem Stress &amp; Safety Margins</h2>
+                                <p class="text-xs text-textSecondary">Real-time operating headroom computed directly from live Condense CAN telemetry.</p>
                             </div>
-                            <span class="rounded border border-red-200 bg-critical-bg px-2 py-0.5 font-mono tabular-nums text-[10px] font-semibold text-critical">EXPOSURE MODEL</span>
+                            <span class="rounded border border-blue-200 bg-blue-50 px-2 py-0.5 font-mono tabular-nums text-[10px] font-semibold text-accent">LIVE TELEMETRY</span>
                         </div>
-                        <div id="cost-breakdown"></div>
+                        <div id="subsystem-stress-list"></div>
                     </div>
                 </section>
             </main>
