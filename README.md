@@ -10,7 +10,7 @@
 
 Modern cars stream dozens of engine sensors every second, yet drivers only see a vague **Check Engine** light *after* something breaks—or worse, get stranded by a false alarm from a loose sensor wire.
 
-**PulseFleet** turns live J1939/CAN-bus telemetry from a single connected passenger car (`VIN-8820` / `CONNECTED-CAR-01`, 2.0L Turbo GDI) into **plain-English health insights, false-alarm protection, and actionable repair & driving guidance** in real time using a **4-stage Condense streaming pipeline**.
+**PulseFleet** turns live J1939/CAN-bus telemetry from a connected passenger car (`VIN-8820` / `CONNECTED-CAR-01`, 2.0L Turbo GDI) into **plain-English health insights, false-alarm protection, and actionable repair & driving guidance** in real time using a **4-stage Condense streaming pipeline**.
 
 ### Key Highlights
 - **100% Real-Time on Condense:** All telemetry, fault injection, FMEA routing, and AI repair plans flow live over Condense + Kafka (`SASL_PLAINTEXT` / `SCRAM-SHA-512`)—no fake browser-only simulator.
