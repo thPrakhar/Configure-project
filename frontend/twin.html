@@ -46,7 +46,7 @@
 <body class="bg-canvas text-textPrimary font-sans antialiased">
     <div class="min-h-screen flex flex-col lg:flex-row">
         <!-- Sidebar (Dark Cockpit Rail) -->
-        <aside class="w-full lg:w-64 shrink-0 bg-slate-900 text-slate-100 border-b lg:border-b-0 lg:border-r border-slate-800 flex flex-col justify-between">
+        <aside class="hidden lg:flex w-64 shrink-0 bg-slate-900 text-slate-100 border-b lg:border-b-0 lg:border-r border-slate-800 flex flex-col justify-between">
             <div>
                 <div class="h-16 px-5 border-b border-slate-800 flex items-center justify-between">
                     <div class="flex items-center gap-2.5">
@@ -136,7 +136,51 @@
             </header>
 
             <!-- Dashboard Canvas -->
-            <main class="flex-1 p-6 sm:p-8 space-y-6 pb-28 max-w-7xl w-full mx-auto">
+            <main class="flex-1 p-4 sm:p-6 lg:p-8 space-y-5 lg:space-y-6 pb-36 lg:pb-24 max-w-7xl w-full mx-auto">
+                <!-- Live Connected Car Visual Blueprint -->
+                <section class="bg-surface rounded-2xl border border-borderSubtle p-4 sm:p-6 flex flex-col md:flex-row items-center justify-between gap-5">
+                    <div class="space-y-1.5 text-center md:text-left">
+                        <div class="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 font-mono text-[11px] font-semibold text-accent">
+                            <span class="h-2 w-2 rounded-full bg-accent animate-pulse"></span>
+                            <span>DIGITAL TWIN · 2.0L TURBO GDI</span>
+                        </div>
+                        <h1 class="text-lg sm:text-xl font-bold tracking-tight text-textPrimary">Live Powertrain &amp; Subsystem Map</h1>
+                        <p class="text-xs text-textSecondary max-w-md">Real-time sensor nodes mapped onto the vehicle chassis. Green = nominal, amber = caution, red = critical fault.</p>
+                    </div>
+
+                    <div class="relative w-full max-w-md shrink-0">
+                        <svg viewBox="0 0 420 140" class="w-full h-auto drop-shadow-sm" aria-label="Connected Car Digital Twin Diagram">
+                            <!-- Road / Chassis baseline -->
+                            <line x1="20" y1="118" x2="400" y2="118" stroke="#CBD5E1" stroke-width="2" stroke-dasharray="5 4" />
+                            <!-- Sedan silhouette -->
+                            <path d="M45 95 L62 66 L122 36 L265 36 L332 64 L375 74 L382 95 Z" fill="rgba(37, 99, 235, 0.08)" stroke="#334155" stroke-width="2.2" stroke-linejoin="round" />
+                            <path d="M132 42 L255 42 L310 64 L108 64 Z" fill="rgba(255,255,255,0.65)" stroke="#64748B" stroke-width="1.5" stroke-linejoin="round" />
+                            <!-- Wheels -->
+                            <circle cx="110" cy="100" r="18" fill="#0F172A" />
+                            <circle cx="110" cy="100" r="9" fill="#CBD5E1" />
+                            <circle cx="315" cy="100" r="18" fill="#0F172A" />
+                            <circle cx="315" cy="100" r="9" fill="#CBD5E1" />
+                            <!-- Live Telemetry Nodes -->
+                            <g transform="translate(86, 76)">
+                                <circle id="car-node-thermal" cx="0" cy="0" r="8" fill="#94A3B8" stroke="#FFFFFF" stroke-width="2.5" />
+                                <text x="0" y="-13" text-anchor="middle" font-size="9" font-family="JetBrains Mono, monospace" font-weight="700" fill="#334155">COOLANT</text>
+                            </g>
+                            <g transform="translate(152, 86)">
+                                <circle id="car-node-lube" cx="0" cy="0" r="8" fill="#94A3B8" stroke="#FFFFFF" stroke-width="2.5" />
+                                <text x="0" y="21" text-anchor="middle" font-size="9" font-family="JetBrains Mono, monospace" font-weight="700" fill="#334155">OIL</text>
+                            </g>
+                            <g transform="translate(215, 76)">
+                                <circle id="car-node-pwr" cx="0" cy="0" r="8" fill="#94A3B8" stroke="#FFFFFF" stroke-width="2.5" />
+                                <text x="0" y="-13" text-anchor="middle" font-size="9" font-family="JetBrains Mono, monospace" font-weight="700" fill="#334155">TURBO</text>
+                            </g>
+                            <g transform="translate(278, 86)">
+                                <circle id="car-node-elec" cx="0" cy="0" r="8" fill="#94A3B8" stroke="#FFFFFF" stroke-width="2.5" />
+                                <text x="0" y="21" text-anchor="middle" font-size="9" font-family="JetBrains Mono, monospace" font-weight="700" fill="#334155">12V BUS</text>
+                            </g>
+                        </svg>
+                    </div>
+                </section>
+
                 <!-- Row 1: Subsystem Status Summary Cards -->
                 <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                     <!-- Thermal Management -->
@@ -391,6 +435,34 @@
             </main>
         </div>
     </div>
+
+    <!-- Mobile Bottom Navigation Bar (< lg) -->
+    <nav class="lg:hidden fixed bottom-0 inset-x-0 z-40 pf-glass pf-mobile-nav border-t border-borderSubtle px-2 pt-1.5 grid grid-cols-4 gap-1" aria-label="Mobile navigation">
+        <a href="twin.html" class="flex flex-col items-center justify-center gap-0.5 py-1.5 px-2 rounded-xl text-[11px] font-semibold text-accent bg-blue-50/80 min-h-[46px]">
+            <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            <span>Overview</span>
+        </a>
+        <a href="diagnostics.html" class="flex flex-col items-center justify-center gap-0.5 py-1.5 px-2 rounded-xl text-[11px] font-medium text-textSecondary hover:text-textPrimary min-h-[46px]">
+            <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1010.5 18a7.5 7.5 0 006.15-3.35z" />
+            </svg>
+            <span>Faults</span>
+        </a>
+        <a href="lifecycle.html" class="flex flex-col items-center justify-center gap-0.5 py-1.5 px-2 rounded-xl text-[11px] font-medium text-textSecondary hover:text-textPrimary min-h-[46px]">
+            <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 17l6-6 4 4 8-8m0 0h-5m5 0v5" />
+            </svg>
+            <span>Forecast</span>
+        </a>
+        <a href="can-log.html" class="flex flex-col items-center justify-center gap-0.5 py-1.5 px-2 rounded-xl text-[11px] font-medium text-textSecondary hover:text-textPrimary min-h-[46px]">
+            <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16" />
+            </svg>
+            <span>Packets</span>
+        </a>
+    </nav>
 
     <script type="module" src="./js/mockStream.js"></script>
 </body>

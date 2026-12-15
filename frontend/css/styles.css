@@ -32,6 +32,7 @@
 
 html,
 body {
+    overflow-x: hidden;
     background-color: #DCE8F8;
     background-image:
         radial-gradient(circle at 12% 14%, rgba(59, 130, 246, 0.34) 0px, transparent 42%),
@@ -43,6 +44,10 @@ body {
     animation: pfMeshDrift 18s ease-in-out infinite;
     color: var(--pf-text-primary);
     -webkit-font-smoothing: antialiased;
+}
+
+.pf-mobile-nav {
+    padding-bottom: max(0.35rem, env(safe-area-inset-bottom));
 }
 
 .tabular-nums {

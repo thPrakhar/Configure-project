@@ -200,7 +200,11 @@ export function updateSubsystemRibbon(inputMetrics, rcaResult = null) {
         const subtextEl = document.getElementById(`subsystem-subtext-${lower}`);
         const list = grouped[sub];
 
+        const carNodeMap = { THERMAL: 'car-node-thermal', LUBRICATION: 'car-node-lube', ELECTRICAL: 'car-node-elec', POWERTRAIN: 'car-node-pwr' };
+        const carNode = document.getElementById(carNodeMap[sub]);
+
         if (!list || list.length === 0) {
+            if (carNode) carNode.setAttribute('fill', '#94A3B8');
             if (pillEl) {
                 pillEl.className = 'inline-flex items-center gap-1 rounded-full bg-slate-100 text-slate-400 border border-slate-200 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide';
                 pillEl.textContent = 'NOT ACTIVE';
@@ -216,6 +220,11 @@ export function updateSubsystemRibbon(inputMetrics, rcaResult = null) {
             if ((STATUS_RANK[item.effectiveStatus] || 1) > (STATUS_RANK[worst] || 1)) {
                 worst = item.effectiveStatus;
             }
+        }
+
+        if (carNode) {
+            const nodeFill = worst === 'CRITICAL' ? '#DC2626' : (worst === 'WARNING' ? '#D97706' : '#059669');
+            carNode.setAttribute('fill', nodeFill);
         }
 
         if (pillEl) {
@@ -420,7 +429,7 @@ function initCollapsibleSidebar() {
     btn.id = 'btn-toggle-sidebar';
     btn.type = 'button';
     btn.title = 'Toggle Navigation Menu';
-    btn.className = 'inline-flex items-center justify-center rounded-lg border border-borderSubtle bg-canvas p-1.5 text-textSecondary hover:text-textPrimary hover:bg-slate-100 transition mr-2 shrink-0';
+    btn.className = 'hidden lg:inline-flex items-center justify-center rounded-lg border border-borderSubtle bg-canvas p-2 text-textSecondary hover:text-textPrimary hover:bg-slate-100 transition mr-2 shrink-0';
     btn.innerHTML = `<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>`;
 
     const leftGroup = header.firstElementChild;
@@ -430,9 +439,11 @@ function initCollapsibleSidebar() {
 
     const applyState = (collapsed) => {
         if (collapsed) {
-            aside.classList.add('hidden');
+            aside.classList.remove('lg:flex');
+            aside.classList.add('lg:hidden');
         } else {
-            aside.classList.remove('hidden');
+            aside.classList.remove('lg:hidden');
+            aside.classList.add('lg:flex');
         }
     };
 
@@ -443,7 +454,7 @@ function initCollapsibleSidebar() {
     }
 
     btn.addEventListener('click', () => {
-        const nextCollapsed = !aside.classList.contains('hidden');
+        const nextCollapsed = !aside.classList.contains('lg:hidden');
         applyState(nextCollapsed);
         try {
             localStorage.setItem('pf_sidebar_collapsed', nextCollapsed ? '1' : '0');

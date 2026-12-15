@@ -280,8 +280,8 @@ function updateTestDeckActiveStates() {
     buttons.forEach((btn) => {
         const isActive = btn.dataset.simScenario === store.scenarioMode;
         btn.className = isActive
-            ? 'w-full text-left rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-[11px] font-semibold text-accent flex items-center justify-between'
-            : 'w-full text-left rounded-md border border-borderSubtle bg-canvas px-2.5 py-1.5 text-[11px] font-medium text-textPrimary hover:bg-slate-100 flex items-center justify-between';
+            ? 'w-full min-h-[42px] text-left rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-accent flex items-center justify-between'
+            : 'w-full min-h-[42px] text-left rounded-lg border border-borderSubtle bg-canvas px-3 py-2 text-xs font-medium text-textPrimary hover:bg-slate-100 flex items-center justify-between';
     });
 
     const pauseBtn = document.getElementById('sim-toggle-pause');
@@ -326,7 +326,7 @@ function mountTestDeck() {
 
     const dock = document.createElement('div');
     dock.id = 'pf-sim-dock';
-    dock.className = 'fixed bottom-4 right-4 z-50 w-auto rounded-lg border border-borderSubtle bg-surface px-3 py-2 font-sans';
+    dock.className = 'fixed bottom-20 right-3 lg:bottom-4 lg:right-4 z-50 w-auto rounded-xl border border-borderSubtle bg-surface px-3.5 py-2 font-sans';
     dock.innerHTML = `
         <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-1.5">
@@ -424,8 +424,8 @@ function mountTestDeck() {
                 bodyEl.classList.add('pf-reveal');
             }
             dock.className = isHidden
-                ? 'fixed bottom-4 right-4 z-50 w-auto rounded-xl border border-borderSubtle bg-surface px-3.5 py-2 font-sans'
-                : 'fixed bottom-4 right-4 z-50 w-80 rounded-xl border border-borderSubtle bg-surface p-3.5 font-sans';
+                ? 'fixed bottom-20 right-3 lg:bottom-4 lg:right-4 z-50 w-auto rounded-xl border border-borderSubtle bg-surface px-3.5 py-2 font-sans'
+                : 'fixed bottom-20 right-3 lg:bottom-4 lg:right-4 z-50 w-[calc(100vw-1.5rem)] sm:w-80 rounded-xl border border-borderSubtle bg-surface p-3.5 font-sans';
         });
     }
 

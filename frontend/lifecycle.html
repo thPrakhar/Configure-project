@@ -46,7 +46,7 @@
 <body class="bg-canvas text-textPrimary font-sans antialiased">
     <div class="min-h-screen flex flex-col lg:flex-row">
         <!-- Sidebar (Dark Cockpit Rail) -->
-        <aside class="w-full lg:w-64 shrink-0 bg-slate-900 text-slate-100 border-b lg:border-b-0 lg:border-r border-slate-800 flex flex-col justify-between">
+        <aside class="hidden lg:flex w-64 shrink-0 bg-slate-900 text-slate-100 border-b lg:border-b-0 lg:border-r border-slate-800 flex flex-col justify-between">
             <div>
                 <div class="h-16 px-5 border-b border-slate-800 flex items-center justify-between">
                     <div class="flex items-center gap-2.5">
@@ -143,7 +143,7 @@
             </div>
 
             <!-- Main Lifecycle Content -->
-            <main class="flex-1 p-6 sm:p-8 space-y-6 pb-28 max-w-7xl w-full mx-auto">
+            <main class="flex-1 p-4 sm:p-6 lg:p-8 space-y-5 lg:space-y-6 pb-36 lg:pb-24 max-w-7xl w-full mx-auto">
                 <!-- Safe Limp-Home Banner Card -->
                 <section class="bg-surface rounded-lg border border-borderSubtle p-5 flex flex-wrap items-center justify-between gap-4">
                     <div>
@@ -336,6 +336,34 @@
             </main>
         </div>
     </div>
+
+    <!-- Mobile Bottom Navigation Bar (< lg) -->
+    <nav class="lg:hidden fixed bottom-0 inset-x-0 z-40 pf-glass pf-mobile-nav border-t border-borderSubtle px-2 pt-1.5 grid grid-cols-4 gap-1" aria-label="Mobile navigation">
+        <a href="twin.html" class="flex flex-col items-center justify-center gap-0.5 py-1.5 px-2 rounded-xl text-[11px] font-medium text-textSecondary hover:text-textPrimary min-h-[46px]">
+            <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            <span>Overview</span>
+        </a>
+        <a href="diagnostics.html" class="flex flex-col items-center justify-center gap-0.5 py-1.5 px-2 rounded-xl text-[11px] font-medium text-textSecondary hover:text-textPrimary min-h-[46px]">
+            <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1010.5 18a7.5 7.5 0 006.15-3.35z" />
+            </svg>
+            <span>Faults</span>
+        </a>
+        <a href="lifecycle.html" class="flex flex-col items-center justify-center gap-0.5 py-1.5 px-2 rounded-xl text-[11px] font-semibold text-accent bg-blue-50/80 min-h-[46px]">
+            <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 17l6-6 4 4 8-8m0 0h-5m5 0v5" />
+            </svg>
+            <span>Forecast</span>
+        </a>
+        <a href="can-log.html" class="flex flex-col items-center justify-center gap-0.5 py-1.5 px-2 rounded-xl text-[11px] font-medium text-textSecondary hover:text-textPrimary min-h-[46px]">
+            <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16" />
+            </svg>
+            <span>Packets</span>
+        </a>
+    </nav>
 
     <script type="module" src="./js/mockStream.js"></script>
 </body>
