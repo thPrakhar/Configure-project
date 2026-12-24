@@ -5,9 +5,16 @@
 
 import { normalizePayload, SENSOR_REGISTRY } from './adapter.js';
 
-const STORAGE_KEY = 'pulsefleet_store_v4';
+const STORAGE_KEY = 'pulsefleet_store_v5';
 const BUFFER_CAPACITY = 60;
 const LOG_CAPACITY = 40;
+const RENDER_BACKEND_URL = 'https://vehicle-health-configure.onrender.com';
+
+export function getApiBaseUrl() {
+    const h = window.location.hostname || '';
+    const isSameOriginBackend = h === '127.0.0.1' || h === 'localhost' || h.endsWith('onrender.com');
+    return isSameOriginBackend ? '' : RENDER_BACKEND_URL;
+}
 
 export const VEHICLE_METADATA = {
     id: 'AWAITING-VIN',
@@ -29,8 +36,8 @@ function createInitialState() {
         streamPaused: true,
         logCategoryFilter: 'ALL',
         streamSource: 'CONDENSE_SSE',
-        condenseStreamUrl: '/api/stream',
-        copilotEndpoint: '/api/diagnose',
+        condenseStreamUrl: `${getApiBaseUrl()}/api/stream`,
+        copilotEndpoint: `${getApiBaseUrl()}/api/diagnose`,
         inspectedHistoryId: null,
         latestMetrics: {},
         rollingHistory: [],

@@ -12,6 +12,7 @@ import {
 } from './adapter.js';
 import {
     store,
+    getApiBaseUrl,
     pushTelemetryFrame,
     clearCanLog,
     clearTelemetryReadings,
@@ -137,8 +138,103 @@ function _doEvaluateAndRender() {
 }
 
 function getGatewayBaseUrl() {
-    const url = (store.condenseStreamUrl || '/api/stream').trim();
-    return url.replace(/\/api\/stream.*$/, '');
+    const url = (store.condenseStreamUrl || `${getApiBaseUrl()}/api/stream`).trim();
+    return url.replace(/\/api\/stream.*$/, '') || getApiBaseUrl();
+}
+
+let _wakeDismissed = false;
+let _wakeInFlight = null;
+
+function showWakeOverlay(elapsedSec) {
+    let overlay = document.getElementById('pf-wake-overlay');
+    if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.id = 'pf-wake-overlay';
+        overlay.className = 'fixed inset-0 z-[100] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4';
+        overlay.innerHTML = `
+            <div class="w-full max-w-md rounded-2xl bg-white border border-slate-200 p-6 shadow-2xl text-center space-y-4">
+                <div class="mx-auto h-12 w-12 rounded-full bg-blue-50 border border-blue-200 flex items-center justify-center">
+                    <span class="h-4 w-4 rounded-full bg-blue-600 animate-ping"></span>
+                </div>
+                <div class="space-y-1">
+                    <div class="font-mono text-[11px] font-bold uppercase tracking-wider text-blue-600">PulseFleet Telemetry Engine</div>
+                    <h2 class="text-lg font-bold text-slate-900">Waking up live backend...</h2>
+                    <p class="text-xs text-slate-600">Render's free server sleeps when idle. Starting Kafka &amp; Groq AI bridge in the background (typically 15&ndash;40s).</p>
+                </div>
+                <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                    <div id="pf-wake-bar" class="h-full bg-blue-600 rounded-full transition-all duration-500" style="width: 15%"></div>
+                </div>
+                <div class="flex items-center justify-between text-[11px] font-mono text-slate-500">
+                    <span id="pf-wake-timer">Elapsed: 0s</span>
+                    <span>Auto-connecting...</span>
+                </div>
+                <button id="pf-wake-dismiss" type="button" class="w-full rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                    Browse UI While It Wakes
+                </button>
+            </div>
+        `;
+        document.body.appendChild(overlay);
+        const dismissBtn = document.getElementById('pf-wake-dismiss');
+        if (dismissBtn) {
+            dismissBtn.addEventListener('click', () => {
+                _wakeDismissed = true;
+                overlay.remove();
+            });
+        }
+    }
+    const timerEl = document.getElementById('pf-wake-timer');
+    const barEl = document.getElementById('pf-wake-bar');
+    if (timerEl) timerEl.textContent = `Elapsed: ${elapsedSec}s`;
+    if (barEl) barEl.style.width = `${Math.min(95, 15 + elapsedSec * 2)}%`;
+}
+
+function hideWakeOverlay() {
+    const overlay = document.getElementById('pf-wake-overlay');
+    if (overlay) overlay.remove();
+}
+
+async function pingHealthOnce(baseUrl) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 3500);
+    try {
+        const res = await fetch(`${baseUrl}/health`, { signal: ctrl.signal, cache: 'no-store' });
+        clearTimeout(t);
+        return res.ok;
+    } catch {
+        clearTimeout(t);
+        return false;
+    }
+}
+
+async function ensureBackendAwake() {
+    const base = getGatewayBaseUrl();
+    if (!base) return true; // same-origin already awake
+    if (_wakeInFlight) return _wakeInFlight;
+
+    _wakeInFlight = (async () => {
+        const fastOk = await pingHealthOnce(base);
+        if (fastOk) return true;
+
+        const startedAt = Date.now();
+        while (!_wakeDismissed && Date.now() - startedAt < 75000) {
+            const elapsed = Math.round((Date.now() - startedAt) / 1000);
+            showWakeOverlay(elapsed);
+            const ok = await pingHealthOnce(base);
+            if (ok) {
+                hideWakeOverlay();
+                return true;
+            }
+            await new Promise((r) => setTimeout(r, 2500));
+        }
+        hideWakeOverlay();
+        return false;
+    })();
+
+    try {
+        return await _wakeInFlight;
+    } finally {
+        _wakeInFlight = null;
+    }
 }
 
 function disconnectCondenseSse() {
@@ -450,6 +546,11 @@ function mountTestDeck() {
 
 function bootstrap() {
     mountTestDeck();
+    ensureBackendAwake().then((ok) => {
+        if (ok && !store.streamPaused) {
+            connectCondenseSse(store.condenseStreamUrl);
+        }
+    });
     if (!store.streamPaused) {
         connectCondenseSse(store.condenseStreamUrl);
     }
