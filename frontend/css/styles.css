@@ -1,19 +1,19 @@
 :root {
     color-scheme: light;
-    --pf-canvas: #F4F7FB;
+    --pf-canvas: #F5F7FA;
     --pf-surface: #FFFFFF;
-    --pf-sidebar: #0F172A;
-    --pf-border-subtle: #E2E8F0;
-    --pf-text-primary: #0F172A;
-    --pf-text-secondary: #475569;
-    --pf-accent: #2563EB;
-    --pf-nominal: #059669;
+    --pf-sidebar: #111827;
+    --pf-border-subtle: rgba(15, 23, 42, 0.07);
+    --pf-text-primary: #111827;
+    --pf-text-secondary: #64748B;
+    --pf-accent: #0D84FF;
+    --pf-nominal: #10B981;
     --pf-nominal-bg: #ECFDF5;
-    --pf-warning: #D97706;
+    --pf-warning: #F59E0B;
     --pf-warning-bg: #FFFBEB;
-    --pf-critical: #DC2626;
+    --pf-critical: #EF4444;
     --pf-critical-bg: #FEF2F2;
-    --pf-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --pf-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 html,
@@ -29,59 +29,56 @@ body {
 }
 
 .pf-mobile-nav {
-    padding-bottom: max(0.35rem, env(safe-area-inset-bottom));
+    padding-bottom: max(0.4rem, env(safe-area-inset-bottom));
 }
 
-/* Lightweight translucent chrome for header, mobile nav & floating pill (fast on Android) */
+/* Clean airy chrome for header, mobile nav & floating pill (60fps on Android) */
 .pf-glass,
 #pf-sim-dock,
 header.sticky {
-    background: rgba(255, 255, 255, 0.94) !important;
-    border-color: #E2E8F0 !important;
-    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+    background: rgba(255, 255, 255, 0.96) !important;
+    border-color: rgba(15, 23, 42, 0.07) !important;
+    box-shadow: 0 4px 20px rgba(15, 23, 42, 0.05);
 }
 
-@media (min-width: 1024px) {
-    .pf-glass,
-    header.sticky {
-        background: rgba(255, 255, 255, 0.85) !important;
-        backdrop-filter: blur(12px);
-        -webkit-backdrop-filter: blur(12px);
-    }
-}
-
-/* Crisp Dark Cockpit Sidebar */
+/* Clean Dark Cockpit Sidebar */
 aside {
-    background: #0F172A !important;
-    border-right: 1px solid #1E293B !important;
+    background: #111827 !important;
+    border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
 }
 
-/* Clean, fast Instrument Cards — zero heavy blur layers on mobile */
+/* Smooth Squircle Cards — fast solid surface, zero blur lag */
 .bg-surface {
     background-color: #FFFFFF !important;
-    border-color: #E2E8F0 !important;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+    border-color: rgba(15, 23, 42, 0.07) !important;
+    border-radius: 20px !important;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.035);
 }
 
 .bg-canvas {
-    background-color: #F8FAFC !important;
-    border-color: #E2E8F0 !important;
+    background-color: #F1F4F9 !important;
+    border-color: rgba(15, 23, 42, 0.05) !important;
+    border-radius: 14px;
 }
 
-/* Clean accent buttons */
+/* Alive Blue Accent & Pill Controls */
 .bg-accent,
 aside a.bg-blue-600 {
-    background-color: #2563EB !important;
-    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+    background-color: #0D84FF !important;
+    box-shadow: 0 4px 14px rgba(13, 132, 255, 0.28);
+}
+
+.text-accent {
+    color: #0D84FF !important;
 }
 
 button,
 a {
-    transition: background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
+    transition: transform 160ms var(--pf-ease), background-color 160ms ease, box-shadow 160ms ease, opacity 140ms ease;
 }
 
 button:active {
-    opacity: 0.85;
+    transform: scale(0.97);
 }
 
 button:focus-visible,
@@ -95,7 +92,7 @@ select:focus-visible {
 @keyframes pfPanelReveal {
     from {
         opacity: 0;
-        transform: translateY(4px);
+        transform: translateY(5px);
     }
     to {
         opacity: 1;
@@ -104,7 +101,7 @@ select:focus-visible {
 }
 
 .pf-reveal {
-    animation: pfPanelReveal 180ms var(--pf-ease) both;
+    animation: pfPanelReveal 200ms var(--pf-ease) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -114,13 +111,13 @@ select:focus-visible {
     }
 }
 
-/* Custom scrubber track */
+/* Clean pill slider track */
 input[type="range"].pf-scrubber {
     -webkit-appearance: none;
     appearance: none;
     height: 7px;
     border-radius: 9999px;
-    background: #CBD5E1;
+    background: #DCE3EE;
     outline: none;
 }
 
@@ -130,9 +127,9 @@ input[type="range"].pf-scrubber::-webkit-slider-thumb {
     width: 18px;
     height: 18px;
     border-radius: 9999px;
-    background: #2563EB;
-    border: 2px solid #FFFFFF;
-    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+    background: #0D84FF;
+    border: 2.5px solid #FFFFFF;
+    box-shadow: 0 2px 8px rgba(13, 132, 255, 0.4);
     cursor: pointer;
 }
 
@@ -140,8 +137,8 @@ input[type="range"].pf-scrubber::-moz-range-thumb {
     width: 18px;
     height: 18px;
     border-radius: 9999px;
-    background: #2563EB;
-    border: 2px solid #FFFFFF;
-    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+    background: #0D84FF;
+    border: 2.5px solid #FFFFFF;
+    box-shadow: 0 2px 8px rgba(13, 132, 255, 0.4);
     cursor: pointer;
 }

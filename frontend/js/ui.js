@@ -45,9 +45,9 @@ function formatMetricValue(key, value) {
 }
 
 function getCardBorderClass(status) {
-    if (status === 'CRITICAL') return 'border-red-300 border-l-4 border-l-red-600 shadow-sm hover:-translate-y-0.5 hover:shadow-md';
-    if (status === 'WARNING') return 'border-amber-300 border-l-4 border-l-amber-500 shadow-sm hover:-translate-y-0.5 hover:shadow-md';
-    return 'border-slate-200/90 border-l-4 border-l-emerald-500 shadow-sm hover:-translate-y-0.5 hover:shadow-md';
+    if (status === 'CRITICAL') return 'border-red-200 ring-1 ring-red-100';
+    if (status === 'WARNING') return 'border-amber-200 ring-1 ring-amber-100';
+    return 'border-slate-200/70';
 }
 
 function getValueColorClass(status) {
@@ -476,8 +476,8 @@ function initPageTabs() {
             document.querySelectorAll(`[data-pf-tab][data-pf-group="${group}"]`).forEach((b) => {
                 const active = b.dataset.pfTab === targetId;
                 b.className = active
-                    ? 'rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition cursor-pointer'
-                    : 'rounded-lg border border-borderSubtle bg-surface px-3.5 py-2 text-xs font-medium text-textSecondary hover:text-textPrimary hover:bg-canvas transition cursor-pointer';
+                    ? 'rounded-full bg-accent px-4 py-2 text-xs font-semibold text-white shadow-sm transition cursor-pointer'
+                    : 'rounded-full border border-slate-200/80 bg-white px-4 py-2 text-xs font-medium text-textSecondary hover:text-textPrimary transition cursor-pointer';
             });
             document.querySelectorAll(`[data-pf-panel][data-pf-group="${group}"]`).forEach((p) => {
                 const isTarget = p.dataset.pfPanel === targetId;
