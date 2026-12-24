@@ -237,6 +237,41 @@ async function ensureBackendAwake() {
     }
 }
 
+let _sseFailCount = 0;
+
+function showConnectionErrorBar(title, detail) {
+    let bar = document.getElementById('pf-net-error');
+    if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'pf-net-error';
+        bar.className = 'fixed top-16 inset-x-3 sm:left-auto sm:right-6 sm:w-96 z-50 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 shadow-lg flex items-center justify-between gap-3 pf-reveal';
+        document.body.appendChild(bar);
+    }
+    bar.innerHTML = `
+        <div class="min-w-0">
+            <div class="text-xs font-bold text-amber-800">${title}</div>
+            <div class="text-[11px] text-amber-700 truncate">${detail}</div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+            <button id="pf-net-retry" type="button" class="rounded-full bg-amber-600 px-3 py-1 text-[11px] font-semibold text-white">Retry</button>
+            <a href="error.html?code=offline" class="rounded-full border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-800">Details</a>
+        </div>
+    `;
+    const retry = document.getElementById('pf-net-retry');
+    if (retry) {
+        retry.onclick = () => {
+            hideConnectionErrorBar();
+            _sseFailCount = 0;
+            if (!store.streamPaused) connectCondenseSse(store.condenseStreamUrl);
+        };
+    }
+}
+
+function hideConnectionErrorBar() {
+    const bar = document.getElementById('pf-net-error');
+    if (bar) bar.remove();
+}
+
 function disconnectCondenseSse() {
     if (sseSource) {
         sseSource.close();
@@ -257,6 +292,8 @@ function connectCondenseSse(url) {
         sseSource = new EventSource(target);
         sseSource.onopen = () => {
             sseStatus = 'CONNECTED';
+            _sseFailCount = 0;
+            hideConnectionErrorBar();
             updateTestDeckActiveStates();
         };
         sseSource.onmessage = (evt) => {
@@ -339,6 +376,12 @@ function connectCondenseSse(url) {
         };
         sseSource.onerror = () => {
             sseStatus = 'RECONNECTING';
+            _sseFailCount += 1;
+            if (!navigator.onLine) {
+                showConnectionErrorBar('You are offline', 'Waiting for internet connection to resume...');
+            } else if (_sseFailCount >= 3) {
+                showConnectionErrorBar('Stream connection lost', 'Backend may be waking up or unreachable.');
+            }
             updateTestDeckActiveStates();
         };
     } catch {
@@ -546,6 +589,13 @@ function mountTestDeck() {
 
 function bootstrap() {
     mountTestDeck();
+    window.addEventListener('offline', () => {
+        showConnectionErrorBar('No internet connection', 'Reconnect to resume live telemetry.');
+    });
+    window.addEventListener('online', () => {
+        hideConnectionErrorBar();
+        if (!store.streamPaused) connectCondenseSse(store.condenseStreamUrl);
+    });
     ensureBackendAwake().then((ok) => {
         if (ok && !store.streamPaused) {
             connectCondenseSse(store.condenseStreamUrl);

@@ -278,21 +278,77 @@ class GatewayHandler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
 
+    def _send_json(self, status_code: int, payload: Dict[str, Any]):
+        data = json.dumps(payload).encode("utf-8")
+        self.send_response(status_code)
+        self._cors()
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _send_error_page(self, status_code: int, title: str, message: str, detail: str = ""):
+        accept = (self.headers.get("Accept") or "").lower()
+        if self.path.startswith("/api/") or "application/json" in accept:
+            body = {"error": title, "message": message, "status": status_code}
+            if detail:
+                body["detail"] = detail
+            self._send_json(status_code, body)
+            return
+
+        err_file = FRONTEND_DIR / "error.html"
+        if err_file.is_file():
+            html = err_file.read_text(encoding="utf-8")
+            inject = (
+                f"<script>"
+                f"window.__PF_ERROR_CODE__={json.dumps(str(status_code))};"
+                f"window.__PF_ERROR_TITLE__={json.dumps(title)};"
+                f"window.__PF_ERROR_MSG__={json.dumps(message)};"
+                f"window.__PF_ERROR_DETAIL__={json.dumps(detail)};"
+                f"</script>"
+            )
+            html = html.replace("</head>", f"{inject}\n</head>", 1)
+            data = html.encode("utf-8")
+            self.send_response(status_code)
+            self._cors()
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+
+        self._send_json(status_code, {"error": title, "message": message, "status": status_code})
+
     def do_OPTIONS(self):
         self.send_response(204)
         self._cors()
         self.end_headers()
 
+    def do_PUT(self):
+        self._send_error_page(405, "Method Not Allowed", "PUT is not supported on this endpoint.")
+
+    def do_DELETE(self):
+        self._send_error_page(405, "Method Not Allowed", "DELETE is not supported on this endpoint.")
+
+    def do_PATCH(self):
+        self._send_error_page(405, "Method Not Allowed", "PATCH is not supported on this endpoint.")
+
     def do_POST(self):
+        try:
+            self._handle_post()
+        except Exception as exc:
+            self._send_error_page(500, "Internal Server Error", "Unexpected server error while processing request.", str(exc))
+
+    def _handle_post(self):
         if self.path == "/api/diagnose":
-            length = int(self.headers.get("Content-Length", "0"))
-            payload = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                payload = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+            except Exception as exc:
+                self._send_error_page(400, "Bad Request", "Malformed JSON body in /api/diagnose.", str(exc))
+                return
             if not GROQ_API_KEY:
-                self.send_response(503)
-                self._cors()
-                self.send_header("Content-Type", "application/json")
-                self.end_headers()
-                self.wfile.write(json.dumps({"error": "GROQ_API_KEY not configured; using deterministic fallback"}).encode("utf-8"))
+                self._send_error_page(503, "Service Unavailable", "GROQ_API_KEY not configured; using deterministic fallback.")
                 return
             try:
                 prompt = (
@@ -332,8 +388,12 @@ class GatewayHandler(BaseHTTPRequestHandler):
             return
 
         if self.path == "/api/scenario":
-            length = int(self.headers.get("Content-Length", "0"))
-            body = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+            except Exception as exc:
+                self._send_error_page(400, "Bad Request", "Malformed JSON body in /api/scenario.", str(exc))
+                return
             mode = body.get("mode")
             with scenario_lock:
                 # CONDENSE_LIVE / RANDOM_CAN / None -> return to Stage 1 Condense live stream
@@ -344,18 +404,17 @@ class GatewayHandler(BaseHTTPRequestHandler):
                 if active_scenario["mode"] is None:
                     latest_state["incident"] = None
                     latest_state["prescription"] = None
-            resp = json.dumps({"ok": True, "mode": active_scenario["mode"] or "CONDENSE_LIVE"}).encode("utf-8")
-            self.send_response(200)
-            self._cors()
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(resp)))
-            self.end_headers()
-            self.wfile.write(resp)
+            self._send_json(200, {"ok": True, "mode": active_scenario["mode"] or "CONDENSE_LIVE"})
             return
-        self.send_response(404)
-        self.end_headers()
+        self._send_error_page(404, "Endpoint Not Found", f"Unknown POST route: {self.path}")
 
     def do_GET(self):
+        try:
+            self._handle_get()
+        except Exception as exc:
+            self._send_error_page(500, "Internal Server Error", "Unexpected server error while serving page.", str(exc))
+
+    def _handle_get(self):
         if self.path == "/health":
             resp = json.dumps({"status": "ok", "service": "pulsefleet-gateway", **stats}).encode("utf-8")
             self.send_response(200)
@@ -418,10 +477,15 @@ class GatewayHandler(BaseHTTPRequestHandler):
 
         # Serve frontend static files
         rel = self.path.split("?")[0].lstrip("/") or "twin.html"
+        if ".." in rel or rel.startswith("."):
+            self._send_error_page(403, "Access Restricted", "Direct access to hidden or parent paths is forbidden.")
+            return
         target = (FRONTEND_DIR / rel).resolve()
-        if not str(target).startswith(str(FRONTEND_DIR.resolve())) or not target.is_file():
-            self.send_response(404)
-            self.end_headers()
+        if not str(target).startswith(str(FRONTEND_DIR.resolve())):
+            self._send_error_page(403, "Access Restricted", "Path traversal is forbidden.")
+            return
+        if not target.is_file():
+            self._send_error_page(404, "Page Not Found", f"The requested resource '{rel}' does not exist.")
             return
         ctype, _ = mimetypes.guess_type(str(target))
         data = target.read_bytes()

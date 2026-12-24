@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PulseFleet · Error</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Plus Jakarta Sans', 'system-ui', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace']
+                    },
+                    colors: {
+                        canvas: '#F5F7FA',
+                        surface: '#FFFFFF',
+                        textPrimary: '#111827',
+                        textSecondary: '#64748B',
+                        accent: '#0D84FF'
+                    }
+                }
+            }
+        };
+    </script>
+    <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body class="bg-canvas text-textPrimary font-sans antialiased min-h-screen flex flex-col">
+    <header class="sticky top-0 z-30 h-16 bg-white/95 border-b border-slate-200/80 px-4 sm:px-8 flex items-center justify-between">
+        <a href="twin.html" class="flex items-center gap-2.5">
+            <span class="h-2.5 w-2.5 rounded-full bg-accent"></span>
+            <span class="text-sm font-bold tracking-tight text-textPrimary">PULSEFLEET</span>
+        </a>
+        <a href="twin.html" class="rounded-full border border-slate-200 bg-white px-4 py-1.5 text-xs font-semibold text-textPrimary hover:bg-slate-50 transition">
+            Back to Dashboard
+        </a>
+    </header>
+
+    <main class="flex-1 flex items-center justify-center p-4 sm:p-8">
+        <section class="w-full max-w-lg bg-surface border border-slate-200/80 p-6 sm:p-8 text-center space-y-5 pf-reveal">
+            <div class="mx-auto flex items-center justify-center">
+                <span id="err-badge" class="inline-flex items-center gap-2 rounded-full border border-red-200 bg-red-50 px-4 py-1.5 font-mono text-xs font-bold text-red-600">
+                    HTTP 404
+                </span>
+            </div>
+
+            <div class="space-y-2">
+                <h1 id="err-title" class="text-2xl font-bold tracking-tight text-textPrimary">Page Not Found</h1>
+                <p id="err-message" class="text-sm text-textSecondary leading-relaxed">
+                    The page or telemetry endpoint you requested does not exist or may have moved.
+                </p>
+                <p id="err-detail" class="hidden font-mono text-[11px] text-slate-500 bg-slate-100 rounded-xl px-3 py-2 break-all"></p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                <a href="twin.html" class="min-h-[44px] inline-flex items-center justify-center rounded-full bg-accent px-5 py-2.5 text-xs font-semibold text-white hover:opacity-95 transition">
+                    Go to Vehicle Overview
+                </a>
+                <button id="btn-retry" type="button" class="min-h-[44px] inline-flex items-center justify-center rounded-full border border-slate-200 bg-white px-5 py-2.5 text-xs font-semibold text-textPrimary hover:bg-slate-50 transition">
+                    Retry Page
+                </button>
+            </div>
+
+            <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-center gap-4 text-xs text-textSecondary">
+                <a href="diagnostics.html" class="hover:text-accent transition">Faults &amp; AI Repair</a>
+                <span>&middot;</span>
+                <a href="lifecycle.html" class="hover:text-accent transition">Health &amp; Forecast</a>
+                <span>&middot;</span>
+                <a href="can-log.html" class="hover:text-accent transition">CAN Packet Log</a>
+                <span>&middot;</span>
+                <a href="/health" class="hover:text-accent transition">Backend Health</a>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        const ERROR_CATALOG = {
+            '400': {
+                badge: 'HTTP 400 · BAD REQUEST',
+                tone: 'amber',
+                title: 'Invalid Request Format',
+                message: 'The server could not parse your request payload or parameters. Check the input and try again.'
+            },
+            '403': {
+                badge: 'HTTP 403 · FORBIDDEN',
+                tone: 'red',
+                title: 'Access Restricted',
+                message: 'You do not have permission to access this path or protected configuration resource.'
+            },
+            '404': {
+                badge: 'HTTP 404 · NOT FOUND',
+                tone: 'blue',
+                title: 'Page Not Found',
+                message: 'The page or telemetry endpoint you requested does not exist or may have moved.'
+            },
+            '405': {
+                badge: 'HTTP 405 · METHOD NOT ALLOWED',
+                tone: 'amber',
+                title: 'HTTP Method Not Supported',
+                message: 'This endpoint does not accept the HTTP method used by your client.'
+            },
+            '500': {
+                badge: 'HTTP 500 · SERVER ERROR',
+                tone: 'red',
+                title: 'Internal Server Error',
+                message: 'Something unexpected failed inside the PulseFleet gateway while handling your request.'
+            },
+            '502': {
+                badge: 'HTTP 502 · BAD GATEWAY',
+                tone: 'red',
+                title: 'Upstream AI or Pipeline Error',
+                message: 'The upstream Groq AI or Condense service returned an invalid response. Deterministic FMEA fallback remains available.'
+            },
+            '503': {
+                badge: 'HTTP 503 · SERVICE UNAVAILABLE',
+                tone: 'amber',
+                title: 'Service Starting or Unconfigured',
+                message: 'The backend is waking up or missing an API/Kafka key. Wait a few seconds and retry.'
+            },
+            '504': {
+                badge: 'HTTP 504 · GATEWAY TIMEOUT',
+                tone: 'amber',
+                title: 'Request Timed Out',
+                message: 'The backend took too long to respond (for example during a cold start). Please retry.'
+            },
+            'offline': {
+                badge: 'NETWORK · OFFLINE',
+                tone: 'amber',
+                title: 'No Internet Connection',
+                message: 'Your device appears to be offline or the telemetry server is unreachable. Reconnect and retry.'
+            }
+        };
+
+        const params = new URLSearchParams(window.location.search);
+        const code = (params.get('code') || window.__PF_ERROR_CODE__ || '404').toLowerCase();
+        const detail = params.get('detail') || window.__PF_ERROR_DETAIL__ || '';
+        const info = ERROR_CATALOG[code] || ERROR_CATALOG['404'];
+
+        const badge = document.getElementById('err-badge');
+        badge.textContent = info.badge;
+        if (info.tone === 'amber') {
+            badge.className = 'inline-flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-4 py-1.5 font-mono text-xs font-bold text-amber-700';
+        } else if (info.tone === 'blue') {
+            badge.className = 'inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-4 py-1.5 font-mono text-xs font-bold text-blue-600';
+        }
+
+        document.getElementById('err-title').textContent = window.__PF_ERROR_TITLE__ || info.title;
+        document.getElementById('err-message').textContent = window.__PF_ERROR_MSG__ || info.message;
+        document.title = `PulseFleet · ${info.title}`;
+
+        if (detail) {
+            const detEl = document.getElementById('err-detail');
+            detEl.textContent = detail;
+            detEl.classList.remove('hidden');
+        }
+
+        document.getElementById('btn-retry').addEventListener('click', () => {
+            if (window.history.length > 1 && document.referrer) {
+                window.location.href = document.referrer;
+            } else {
+                window.location.reload();
+            }
+        });
+    </script>
+</body>
+</html>
