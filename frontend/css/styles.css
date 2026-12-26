@@ -1,17 +1,18 @@
 :root {
     color-scheme: light;
-    --pf-canvas: #F5F7FA;
+    --pf-canvas: #F4F6F9;
     --pf-surface: #FFFFFF;
-    --pf-sidebar: #111827;
-    --pf-border-subtle: rgba(15, 23, 42, 0.07);
-    --pf-text-primary: #111827;
-    --pf-text-secondary: #64748B;
-    --pf-accent: #0D84FF;
-    --pf-nominal: #10B981;
+    --pf-sidebar: #0F172A;
+    --pf-border-subtle: rgba(15, 23, 42, 0.08);
+    --pf-text-primary: #0F172A;
+    --pf-text-secondary: #475569;
+    --pf-accent: #005BB5;
+    --pf-accent-hover: #004494;
+    --pf-nominal: #047857;
     --pf-nominal-bg: #ECFDF5;
-    --pf-warning: #F59E0B;
+    --pf-warning: #B45309;
     --pf-warning-bg: #FFFBEB;
-    --pf-critical: #EF4444;
+    --pf-critical: #B91C1C;
     --pf-critical-bg: #FEF2F2;
     --pf-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -43,33 +44,38 @@ header.sticky {
 
 /* Clean Dark Cockpit Sidebar */
 aside {
-    background: #111827 !important;
+    background: #0F172A !important;
     border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
 }
 
 /* Smooth Squircle Cards — fast solid surface, zero blur lag */
 .bg-surface {
     background-color: #FFFFFF !important;
-    border-color: rgba(15, 23, 42, 0.07) !important;
-    border-radius: 20px !important;
-    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.035);
+    border-color: rgba(15, 23, 42, 0.08) !important;
+    border-radius: 18px !important;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 6px 18px rgba(15, 23, 42, 0.03);
 }
 
 .bg-canvas {
-    background-color: #F1F4F9 !important;
-    border-color: rgba(15, 23, 42, 0.05) !important;
-    border-radius: 14px;
+    background-color: #F1F5F9 !important;
+    border-color: rgba(15, 23, 42, 0.06) !important;
+    border-radius: 12px;
 }
 
-/* Alive Blue Accent & Pill Controls */
+/* Accessible Blue Accent & Pill Controls (WCAG AA >= 4.5:1) */
 .bg-accent,
 aside a.bg-blue-600 {
-    background-color: #0D84FF !important;
-    box-shadow: 0 4px 14px rgba(13, 132, 255, 0.28);
+    background-color: var(--pf-accent) !important;
+    box-shadow: 0 2px 10px rgba(0, 91, 181, 0.24);
+}
+
+.bg-accent:hover,
+aside a.bg-blue-600:hover {
+    background-color: var(--pf-accent-hover) !important;
 }
 
 .text-accent {
-    color: #0D84FF !important;
+    color: var(--pf-accent) !important;
 }
 
 button,
@@ -127,9 +133,9 @@ input[type="range"].pf-scrubber::-webkit-slider-thumb {
     width: 18px;
     height: 18px;
     border-radius: 9999px;
-    background: #0D84FF;
+    background: #005BB5;
     border: 2.5px solid #FFFFFF;
-    box-shadow: 0 2px 8px rgba(13, 132, 255, 0.4);
+    box-shadow: 0 2px 8px rgba(0, 91, 181, 0.4);
     cursor: pointer;
 }
 
@@ -137,8 +143,231 @@ input[type="range"].pf-scrubber::-moz-range-thumb {
     width: 18px;
     height: 18px;
     border-radius: 9999px;
-    background: #0D84FF;
+    background: #005BB5;
     border: 2.5px solid #FFFFFF;
-    box-shadow: 0 2px 8px rgba(13, 132, 255, 0.4);
+    box-shadow: 0 2px 8px rgba(0, 91, 181, 0.4);
     cursor: pointer;
+}
+
+/* ==========================================================================
+   Dark Mode Theme (toggled via html.dark & persisted in localStorage)
+   ========================================================================== */
+html.dark {
+    color-scheme: dark;
+    --pf-canvas: #0B1120;
+    --pf-surface: #111827;
+    --pf-sidebar: #090D16;
+    --pf-border-subtle: rgba(148, 163, 184, 0.16);
+    --pf-text-primary: #F1F5F9;
+    --pf-text-secondary: #94A3B8;
+    --pf-accent: #2563EB;
+    --pf-accent-hover: #3B82F6;
+    --pf-nominal: #34D399;
+    --pf-nominal-bg: rgba(16, 185, 129, 0.14);
+    --pf-warning: #FBBF24;
+    --pf-warning-bg: rgba(245, 158, 11, 0.14);
+    --pf-critical: #F87171;
+    --pf-critical-bg: rgba(239, 68, 68, 0.15);
+}
+
+html.dark body {
+    background-color: var(--pf-canvas) !important;
+    color: var(--pf-text-primary) !important;
+}
+
+html.dark aside {
+    background: var(--pf-sidebar) !important;
+    border-right-color: rgba(148, 163, 184, 0.14) !important;
+}
+
+html.dark .pf-glass,
+html.dark #pf-sim-dock,
+html.dark header.sticky {
+    background: rgba(15, 23, 42, 0.96) !important;
+    border-color: rgba(148, 163, 184, 0.16) !important;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+}
+
+html.dark .bg-surface {
+    background-color: #111827 !important;
+    border-color: rgba(148, 163, 184, 0.15) !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+
+html.dark .bg-canvas {
+    background-color: #1E293B !important;
+    border-color: rgba(148, 163, 184, 0.16) !important;
+}
+
+html.dark .bg-white {
+    background-color: #111827 !important;
+}
+
+html.dark .bg-slate-50,
+html.dark .bg-slate-100 {
+    background-color: #1E293B !important;
+}
+
+html.dark .bg-blue-50,
+html.dark .bg-blue-50\/80 {
+    background-color: rgba(37, 99, 235, 0.16) !important;
+}
+
+html.dark .bg-emerald-50,
+html.dark .bg-nominal-bg {
+    background-color: var(--pf-nominal-bg) !important;
+}
+
+html.dark .bg-emerald-100\/80,
+html.dark .bg-emerald-100\/95 {
+    background-color: rgba(16, 185, 129, 0.22) !important;
+}
+
+html.dark .bg-amber-50,
+html.dark .bg-warning-bg {
+    background-color: var(--pf-warning-bg) !important;
+}
+
+html.dark .bg-red-50,
+html.dark .bg-rose-50,
+html.dark .bg-critical-bg {
+    background-color: var(--pf-critical-bg) !important;
+}
+
+html.dark .bg-cyan-50 {
+    background-color: rgba(8, 145, 178, 0.16) !important;
+}
+
+/* Text colors in dark mode */
+html.dark .text-textPrimary,
+html.dark .text-slate-900,
+html.dark .text-slate-800 {
+    color: #F1F5F9 !important;
+}
+
+html.dark .text-textSecondary,
+html.dark .text-slate-700,
+html.dark .text-slate-600,
+html.dark .text-slate-500 {
+    color: #CBD5E1 !important;
+}
+
+html.dark .text-slate-400 {
+    color: #94A3B8 !important;
+}
+
+html.dark .text-accent {
+    color: #60A5FA !important;
+}
+
+html.dark .text-nominal {
+    color: #34D399 !important;
+}
+
+html.dark .text-warning {
+    color: #FBBF24 !important;
+}
+
+html.dark .text-critical {
+    color: #F87171 !important;
+}
+
+html.dark .text-cyan-700 {
+    color: #67E8F9 !important;
+}
+
+/* Border colors in dark mode */
+html.dark .border-borderSubtle,
+html.dark .border-slate-200,
+html.dark .border-slate-200\/70,
+html.dark .border-slate-200\/80,
+html.dark .border-slate-100 {
+    border-color: rgba(148, 163, 184, 0.18) !important;
+}
+
+html.dark .border-blue-100,
+html.dark .border-blue-200 {
+    border-color: rgba(96, 165, 250, 0.35) !important;
+}
+
+html.dark .border-emerald-200,
+html.dark .border-emerald-300 {
+    border-color: rgba(52, 211, 153, 0.35) !important;
+}
+
+html.dark .border-amber-200 {
+    border-color: rgba(251, 191, 36, 0.35) !important;
+}
+
+html.dark .border-red-200,
+html.dark .border-rose-100 {
+    border-color: rgba(248, 113, 113, 0.35) !important;
+}
+
+html.dark .ring-red-100 {
+    --tw-ring-color: rgba(248, 113, 113, 0.25) !important;
+}
+
+html.dark .ring-amber-100 {
+    --tw-ring-color: rgba(251, 191, 36, 0.25) !important;
+}
+
+/* Hover overrides */
+html.dark .hover\:bg-slate-100:hover,
+html.dark .hover\:bg-slate-50:hover {
+    background-color: #263449 !important;
+}
+
+html.dark .hover\:text-textPrimary:hover {
+    color: #FFFFFF !important;
+}
+
+/* Form controls & sliders in dark mode */
+html.dark input:not([type="range"]),
+html.dark select,
+html.dark textarea {
+    background-color: #0F172A !important;
+    color: #F1F5F9 !important;
+    border-color: rgba(148, 163, 184, 0.24) !important;
+}
+
+html.dark input[type="range"].pf-scrubber {
+    background: #334155;
+}
+
+html.dark input[type="range"].pf-scrubber::-webkit-slider-thumb {
+    background: #3B82F6;
+    border-color: #0F172A;
+}
+
+html.dark input[type="range"].pf-scrubber::-moz-range-thumb {
+    background: #3B82F6;
+    border-color: #0F172A;
+}
+
+/* Digital Twin car diagram contrast in dark mode */
+html.dark svg[aria-label="Connected Car Digital Twin Diagram"] path:first-of-type {
+    fill: rgba(59, 130, 246, 0.14);
+    stroke: #94A3B8;
+}
+
+html.dark svg[aria-label="Connected Car Digital Twin Diagram"] path:nth-of-type(2) {
+    fill: rgba(15, 23, 42, 0.72);
+    stroke: #64748B;
+}
+
+html.dark svg[aria-label="Connected Car Digital Twin Diagram"] line {
+    stroke: #475569;
+}
+
+html.dark svg[aria-label="Connected Car Digital Twin Diagram"] text {
+    fill: #E2E8F0;
+}
+
+html.dark .text-slate-300 {
+    color: #475569 !important;
+}
+
+html.dark aside .text-slate-300 {
+    color: #CBD5E1 !important;
 }

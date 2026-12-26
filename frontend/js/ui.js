@@ -77,9 +77,14 @@ export function renderDynamicTelemetryGrid(inputMetrics, rcaResult = null) {
 
     if (activeKeys.size === 0) {
         grid.innerHTML = `
-            <div class="col-span-full bg-surface rounded-lg border border-borderSubtle p-6 text-center">
-                <div class="font-mono tabular-nums text-xs font-semibold text-textSecondary">NO TELEMETRY READING</div>
-                <p class="mt-1 text-xs text-textSecondary">Waiting for live packets from Condense SSE or Local Generator.</p>
+            <div class="col-span-full flex items-center gap-3 rounded-lg border border-dashed border-borderSubtle bg-canvas px-4 py-3 text-left">
+                <svg class="h-4 w-4 shrink-0 text-textSecondary" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <div class="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                    <span class="font-mono tabular-nums text-[11px] font-semibold uppercase tracking-wide text-textSecondary">NO TELEMETRY READING</span>
+                    <span class="text-xs text-textSecondary">Waiting for live data feed or local simulation.</span>
+                </div>
             </div>
         `;
         return;
@@ -206,7 +211,7 @@ export function updateSubsystemRibbon(inputMetrics, rcaResult = null) {
         if (!list || list.length === 0) {
             if (carNode) carNode.setAttribute('fill', '#94A3B8');
             if (pillEl) {
-                pillEl.className = 'inline-flex items-center gap-1 rounded-full bg-slate-100 text-slate-400 border border-slate-200 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide';
+                pillEl.className = 'inline-flex items-center gap-1 rounded-full bg-slate-100 text-slate-600 border border-slate-200 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide';
                 pillEl.textContent = 'NOT ACTIVE';
             }
             if (subtextEl) {
@@ -273,6 +278,11 @@ export function updateSubsystemRibbon(inputMetrics, rcaResult = null) {
         }
     }
 
+    const thermalRcaLink = document.getElementById('thermal-rca-link');
+    if (thermalRcaLink) {
+        thermalRcaLink.classList.toggle('hidden', grouped.THERMAL.length === 0);
+    }
+
     const coolant = metrics.coolantTemp?.value;
     const deltaEl = document.getElementById('thermal-card-delta');
     if (deltaEl) {
@@ -298,9 +308,9 @@ export function updateSubsystemRibbon(inputMetrics, rcaResult = null) {
     }
 
     if (typeof metrics.engineLoad?.value === 'number') {
-        setText('pwr-card-torque', `TORQUE: ${Math.round(metrics.engineLoad.value * 16.8).toLocaleString()} Nm`);
+        setText('pwr-card-torque', `Torque: ${Math.round(metrics.engineLoad.value * 16.8).toLocaleString()} Nm`);
     } else {
-        setText('pwr-card-torque', 'TORQUE: --');
+        setText('pwr-card-torque', 'Torque: --');
     }
     setText('pwr-card-rpm', typeof metrics.engineRpm?.value === 'number' ? `${Math.round(metrics.engineRpm.value).toLocaleString()} RPM` : '--');
 }
@@ -322,7 +332,7 @@ function buildCanLogEntryHtml(entry, categoriesToShow, filter) {
         if (list.length === 0) {
             return `<div class="rounded border border-borderSubtle bg-surface px-2.5 py-1.5">
                 <div class="font-mono tabular-nums text-[10px] font-semibold text-textSecondary">${cat}</div>
-                <div class="font-mono tabular-nums text-[10px] text-slate-400">No sensors in frame</div>
+                <div class="font-mono tabular-nums text-[10px] text-slate-600">No sensors in frame</div>
             </div>`;
         }
         const lines = list.map((item) => {
@@ -493,8 +503,80 @@ function initPageTabs() {
     });
 }
 
+function syncChartsTheme(isDark) {
+    if (!window.Chart || !window.Chart.instances) return;
+    const gridColor = isDark ? 'rgba(148, 163, 184, 0.16)' : '#E2E8F0';
+    const xGridColor = isDark ? 'rgba(148, 163, 184, 0.10)' : '#F1F5F9';
+    const tickColor = isDark ? '#94A3B8' : '#64748B';
+    Object.values(window.Chart.instances).forEach((chart) => {
+        if (!chart || !chart.options || !chart.options.scales) return;
+        const { scales } = chart.options;
+        if (scales.x) {
+            if (scales.x.grid) scales.x.grid.color = xGridColor;
+            if (scales.x.ticks) scales.x.ticks.color = tickColor;
+        }
+        if (scales.y) {
+            if (scales.y.grid) scales.y.grid.color = gridColor;
+            if (scales.y.ticks) scales.y.ticks.color = tickColor;
+        }
+        if (scales.y1 && scales.y1.ticks) {
+            scales.y1.ticks.color = isDark ? '#67E8F9' : '#0891B2';
+        }
+        chart.update('none');
+    });
+}
+
+function initThemeToggle() {
+    const header = document.querySelector('header');
+    if (!header || document.getElementById('btn-toggle-theme')) return;
+
+    const btn = document.createElement('button');
+    btn.id = 'btn-toggle-theme';
+    btn.type = 'button';
+    btn.setAttribute('aria-label', 'Toggle dark mode');
+    btn.title = 'Toggle dark mode';
+    btn.className = 'inline-flex items-center justify-center h-8 w-8 rounded-lg border border-borderSubtle bg-canvas text-textSecondary hover:text-textPrimary hover:bg-slate-100 transition shrink-0';
+
+    const updateIcon = (isDark) => {
+        btn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+        btn.title = isDark ? 'Switch to light mode' : 'Switch to dark mode';
+        btn.innerHTML = isDark
+            ? `<svg class="h-4 w-4 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m8.66-9h-1M4.34 12h-1m15.07-6.07l-.7.7M6.34 17.66l-.7.7m12.73 0l-.7-.7M6.34 6.34l-.7-.7M12 7a5 5 0 100 10 5 5 0 000-10z"/></svg>`
+            : `<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3a7 7 0 009.79 9.79z"/></svg>`;
+    };
+
+    let initialDark = document.documentElement.classList.contains('dark');
+    try {
+        if (localStorage.getItem('pf_theme') === 'dark') {
+            initialDark = true;
+            document.documentElement.classList.add('dark');
+        }
+    } catch {
+        // ignore storage errors
+    }
+    updateIcon(initialDark);
+
+    btn.addEventListener('click', () => {
+        const nextDark = !document.documentElement.classList.contains('dark');
+        document.documentElement.classList.toggle('dark', nextDark);
+        try {
+            localStorage.setItem('pf_theme', nextDark ? 'dark' : 'light');
+        } catch {
+            // ignore storage errors
+        }
+        updateIcon(nextDark);
+        syncChartsTheme(nextDark);
+    });
+
+    const rightGroup = header.children[1] || header.lastElementChild;
+    if (rightGroup) {
+        rightGroup.appendChild(btn);
+    }
+}
+
 function renderHeaderAndSidebar(store, health) {
     initCollapsibleSidebar();
+    initThemeToggle();
     initPageTabs();
     const v = store.activeVehicle;
     const hasReadings = Object.keys(store.latestMetrics || {}).length > 0;
@@ -553,10 +635,10 @@ function renderTwinScreen(store, plausibility, health, rcaResult, handlers = {})
         const plausResultDesc = document.getElementById('plausibility-result');
         if (plausResultBox && plausResultBadge && plausResultDesc) {
             plausResultBox.className = 'rounded-lg border border-borderSubtle bg-canvas p-3';
-            plausResultBadge.className = 'text-[11px] font-bold uppercase tracking-wide text-textSecondary';
+            plausResultBadge.className = 'text-[11px] font-bold tracking-wide text-textSecondary';
             plausResultDesc.className = 'mt-1 text-xs text-textSecondary';
-            plausResultBadge.textContent = 'AWAITING STREAM';
-            plausResultDesc.textContent = 'Start the generator or connect Condense SSE to verify sensors.';
+            plausResultBadge.textContent = 'Awaiting stream';
+            plausResultDesc.textContent = 'Start Live Stream or run a local simulation to verify sensors.';
         }
         const marker = document.getElementById('range-live-marker');
         const markerPill = document.getElementById('envelope-current-val');
@@ -580,9 +662,11 @@ function renderTwinScreen(store, plausibility, health, rcaResult, handlers = {})
             rangeFooter.className = 'font-semibold text-textSecondary';
         }
         updateRollingTelemetryChart([], store.activeVehicle.baselineCoolant);
+        const emptyOverlay = document.getElementById('rolling-chart-empty-state');
+        if (emptyOverlay) emptyOverlay.classList.remove('hidden');
         setText('chart-legend-coolant', 'Live Coolant Temperature (--)');
         setText('chart-legend-oil', 'Engine Oil Pressure (--)');
-        setText('chart-buffer-count', 'Buffer: 0 Datapoints · Idle');
+        setText('chart-buffer-count', 'Buffer: 0 data points');
         return;
     }
 
@@ -663,9 +747,11 @@ function renderTwinScreen(store, plausibility, health, rcaResult, handlers = {})
     }
 
     updateRollingTelemetryChart(store.rollingHistory, baseline);
+    const emptyOverlay = document.getElementById('rolling-chart-empty-state');
+    if (emptyOverlay) emptyOverlay.classList.toggle('hidden', store.rollingHistory.length > 0);
     setText('chart-legend-coolant', `Live Coolant Temperature (${coolant.toFixed(1)}°C)`);
     setText('chart-legend-oil', `Engine Oil Pressure (${oilPress.toFixed(1)} PSI)`);
-    setText('chart-buffer-count', `Buffer: ${store.rollingHistory.length} Datapoints · Synchronized`);
+    setText('chart-buffer-count', `Buffer: ${store.rollingHistory.length} data points`);
 }
 
 function renderCopilotPanel(store, rcaResult, displayedIncident, handlers = {}) {
@@ -677,10 +763,10 @@ function renderCopilotPanel(store, rcaResult, displayedIncident, handlers = {}) 
             sourceMode: 'IDLE',
             sourceLabel: 'Awaiting Telemetry',
             headline: 'Awaiting Live Telemetry Stream',
-            etaText: 'Connect Condense SSE or click Start Generator to begin live FMEA & AI diagnostics.',
+            etaText: 'Start Live Stream or run a local simulation to begin diagnostics.',
             confidenceLabel: 'Idle',
             immediateDriverAction: 'No vehicle telemetry received yet.',
-            possibleReasons: ['No CAN frames or Condense SSE events have arrived in this session.'],
+            possibleReasons: ['No vehicle telemetry data has arrived in this session.'],
             mechanicFixSteps: ['Start backend/gateway.py and click Go in the CAN Generator dock, or click Start Generator.'],
             partsAndTools: ['—'],
             sanitizedPayload: { status: 'awaiting_telemetry' }
@@ -905,9 +991,9 @@ function renderDiagnosticsScreen(store, rcaResult, handlers = {}) {
         setText('rca-triangulation-conf', incident.triangulationConfidence);
         setText('rca-confidence', incident.diagnosisConfidence);
     } else if (!hasTelemetry) {
-        setText('diag-dtc-code', 'AWAITING STREAM');
+        setText('diag-dtc-code', 'Awaiting stream');
         setText('diag-dtc-badge', 'IDLE');
-        setText('diag-dtc-desc', 'No CAN telemetry received yet · Connect Condense SSE or start the generator.');
+        setText('diag-dtc-desc', 'No telemetry received yet. Start Live Stream or run a local simulation.');
         setText('rca-incident-title', 'Awaiting Vehicle Telemetry');
         const sevBadge = document.getElementById('rca-severity-badge');
         if (sevBadge) {
@@ -938,7 +1024,7 @@ function renderDiagnosticsScreen(store, rcaResult, handlers = {}) {
         {
             step: 'STEP 01',
             time: '—',
-            title: 'Step 1: Awaiting Stream',
+            title: 'Step 1: Awaiting stream',
             detail: 'Start backend/gateway.py and click Go in the CAN Generator dock.',
             meta: 'Status: Disconnected',
             tone: 'neutral'
@@ -1029,7 +1115,7 @@ function renderDiagnosticsScreen(store, rcaResult, handlers = {}) {
                     name: 'Awaiting Live Telemetry',
                     probability: 0,
                     badge: 'IDLE',
-                    description: 'Connect to Condense SSE (backend/gateway.py) or click Start Generator to evaluate FMEA fault hypotheses.',
+                    description: 'Start Live Stream or run a local simulation to evaluate fault hypotheses.',
                     ruledOut: false
                 }
                 : {
@@ -1223,7 +1309,7 @@ function renderLifecycleScreen(store) {
 
     if (!hasTelemetry && !incident) {
         setText('lifecycle-active-context', 'Idle: Awaiting Telemetry Stream');
-        setText('limp-safe-window', 'Awaiting Live Telemetry — Click Start Live Stream in the header');
+        setText('limp-safe-window', 'Awaiting live telemetry — Start Live Stream to begin');
         ['rul-thermostat', 'rul-waterpump', 'rul-oil'].forEach((prefix) => {
             setText(`${prefix}-hours`, '— hrs');
             const bar = document.getElementById(`${prefix}-bar`);
@@ -1233,7 +1319,7 @@ function renderLifecycleScreen(store) {
             }
         });
         setText('driver-guidance-title', 'Awaiting Live Stream');
-        setText('driver-guidance-desc', 'Click "Start Live Stream" in the top bar to compute real-time driving limits.');
+        setText('driver-guidance-desc', 'Start Live Stream to compute real-time driving limits.');
         setText('driver-speed-cap', '—');
         setText('driver-climate-tip', '—');
         setText('driver-service-window', '—');
@@ -1388,7 +1474,7 @@ function renderFaultAlertBanner(store) {
             <div class="flex items-center gap-3 min-w-0">
                 <span class="h-2.5 w-2.5 rounded-full bg-accent shrink-0"></span>
                 <div class="text-xs text-textPrimary">
-                    <span class="font-semibold">Ready to connect:</span> Click <span class="font-semibold text-accent">Start Live Stream</span> in the top-right bar to stream live car telemetry from Condense, then open <span class="font-semibold">Test Faults</span> (bottom-right) to simulate issues.
+                    <span class="font-semibold">Ready to connect:</span> Start Live Stream to view vehicle telemetry, or open <span class="font-semibold">Test Faults</span> to simulate issues.
                 </div>
             </div>
         `;
@@ -1435,4 +1521,7 @@ export function renderAllViews(store, plausibility, health, rcaResult, handlers 
     renderCanLog(store, handlers);
     renderDiagnosticsScreen(store, rcaResult, handlers);
     renderLifecycleScreen(store);
+    if (document.documentElement.classList.contains('dark')) {
+        syncChartsTheme(true);
+    }
 }
